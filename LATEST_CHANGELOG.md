@@ -1,6 +1,7 @@
-## v1.7.12 (patch)
+## v1.7.13 (patch)
 
-Changes since v1.7.11:
+Changes since v1.7.12:
 
-- ci: call the shared Update SDKs workflow instead of the inline script (#425) (matt-edmondson)
+- Pin ConfigurationManager and Cryptography.Xml for Azure DevOps client 20 [patch] (matt-edmondson)
+- Merge main into dependabot/nuget/microsoft-d1ebd956d8 (matt-edmondson)
 
