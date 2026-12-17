@@ -1,6 +1,6 @@
-## v1.7.11-pre.4 (prerelease)
+## v1.7.11 (patch)
 
-Changes since v1.7.11-pre.3:
+Changes since v1.7.10:
 
-- Bump TestableIO.System.IO.Abstractions.TestingHelpers from 23.1.0 to 23.1.1 (dependabot[bot])
+- Read a GitHub run with a null head branch or name as completed [patch] (#403) (matt-edmondson)
 
