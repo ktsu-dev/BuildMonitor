@@ -21,6 +21,8 @@
     <PackageVersion Include="Hexa.NET.ImGui" Version="2.2.9" />
     <PackageVersion Include="Microsoft.VisualStudio.Services.Client" Version="20.256.2" />
     <PackageVersion Include="System.Data.SqlClient" Version="4.9.1" />
+    <PackageVersion Include="System.Configuration.ConfigurationManager" Version="10.0.16" />
+    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.16" />
     <PackageVersion Include="TestableIO.System.IO.Abstractions.TestingHelpers" Version="23.1.1" />
   </ItemGroup>
 </Project>

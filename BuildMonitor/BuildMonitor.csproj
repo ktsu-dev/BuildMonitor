@@ -26,7 +26,11 @@
     <PackageReference Include="Hexa.NET.ImGui" />
     <PackageReference Include="Microsoft.VisualStudio.Services.Client" />
     <!-- Override vulnerable transitive System.Data.SqlClient 4.8.5 (GHSA-98g6-xh36-x2p7) -->
-    <PackageReference Include="System.Data.SqlClient" /></ItemGroup>
+    <PackageReference Include="System.Data.SqlClient" />
+    <!-- VisualStudio.Services.Client 20 asks for ConfigurationManager 6.0.1 while SqlClient 5.2.2 asks for 8.0.0 (NU1605),
+         and its graph brings Cryptography.Xml 5.0.0 (GHSA-vh55-786g-wjwj). Pin both to patched versions. -->
+    <PackageReference Include="System.Configuration.ConfigurationManager" />
+    <PackageReference Include="System.Security.Cryptography.Xml" /></ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="ktsu.ImGui.App" />
