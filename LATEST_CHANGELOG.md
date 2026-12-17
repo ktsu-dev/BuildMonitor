@@ -1,6 +1,6 @@
-## v1.7.11-pre.4 (prerelease)
+## v1.7.12 (patch)
 
-Changes since v1.7.11-pre.3:
+Changes since v1.7.11:
 
-- Bump TestableIO.System.IO.Abstractions.TestingHelpers from 23.1.0 to 23.1.1 (dependabot[bot])
+- ci: call the shared Update SDKs workflow instead of the inline script (#425) (matt-edmondson)
 
