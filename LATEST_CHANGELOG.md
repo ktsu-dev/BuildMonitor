@@ -1,7 +1,7 @@
-## v1.7.13 (patch)
+## v1.7.14-pre.1 (prerelease)
 
-Changes since v1.7.12:
+Changes since v1.7.13:
 
-- Pin ConfigurationManager and Cryptography.Xml for Azure DevOps client 20 [patch] (matt-edmondson)
-- Merge main into dependabot/nuget/microsoft-d1ebd956d8 (matt-edmondson)
+- Bump the system group with 2 updates (dependabot[bot])
+- Bump the ktsu group with 19 updates (dependabot[bot])
 
