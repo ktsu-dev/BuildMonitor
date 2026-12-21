@@ -665,7 +665,9 @@ internal sealed partial class GitHub : BuildProvider
 	internal static async Task<List<T>> ReadAllPagesAsync<T>(Func<ApiOptions, Task<(int TotalCount, IReadOnlyList<T> Items)>> readPage)
 	{
 		List<T> items = [];
-		for (int page = 1; ; page++)
+		int page = 1;
+		bool morePages = true;
+		while (morePages)
 		{
 			(int totalCount, IReadOnlyList<T> pageItems) = await readPage(new ApiOptions
 			{
@@ -675,11 +677,11 @@ internal sealed partial class GitHub : BuildProvider
 			}).ConfigureAwait(false);
 
 			items.AddRange(pageItems);
-			if (pageItems.Count == 0 || items.Count >= totalCount)
-			{
-				return items;
-			}
+			morePages = pageItems.Count > 0 && items.Count < totalCount;
+			page++;
 		}
+
+		return items;
 	}
 
 	/// <summary>

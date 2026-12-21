@@ -110,7 +110,7 @@ public sealed class GitHubPaginationTests
 		await GitHub.FetchRunErrorsAsync(client.Actions.Workflows.Jobs, run, new StringEnum<WorkflowRunConclusion>(WorkflowRunConclusion.Failure)).ConfigureAwait(false);
 
 		// Assert
-		CollectionAssert.Contains((System.Collections.ICollection)run.Errors, "[job-31] Build", $"Errors were: {string.Join(" | ", run.Errors)}");
+		Assert.Contains("[job-31] Build", run.Errors, $"Errors were: {string.Join(" | ", run.Errors)}");
 	}
 
 	[TestMethod]
@@ -126,7 +126,7 @@ public sealed class GitHubPaginationTests
 
 		// Assert
 		Assert.HasCount(35, read);
-		CollectionAssert.AreEquivalent(Enumerable.Range(1, 35).Select(id => (long)id).ToList(), read.Select(workflow => workflow.Id).ToList());
+		Assert.AreSequenceEqual(Enumerable.Range(1, 35).Select(id => (long)id), read.Select(workflow => workflow.Id));
 	}
 
 	[TestMethod]
