@@ -4,16 +4,16 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Humanizer.Core" Version="3.0.10" />
-    <PackageVersion Include="ktsu.AppDataStorage" Version="1.19.5" />
-    <PackageVersion Include="ktsu.CredentialCache" Version="1.4.4" />
-    <PackageVersion Include="ktsu.Extensions" Version="1.10.2" />
+    <PackageVersion Include="ktsu.AppDataStorage" Version="1.19.6" />
+    <PackageVersion Include="ktsu.CredentialCache" Version="1.4.5" />
+    <PackageVersion Include="ktsu.Extensions" Version="1.10.3" />
     <PackageVersion Include="ktsu.ImGui.App" Version="4.0.0" />
     <PackageVersion Include="ktsu.ImGui.App.Testing" Version="4.0.0" />
     <PackageVersion Include="ktsu.ImGui.Popups" Version="4.0.0" />
     <PackageVersion Include="ktsu.ImGui.Probes" Version="4.0.0" />
     <PackageVersion Include="ktsu.ImGui.Styler" Version="4.0.0" />
     <PackageVersion Include="ktsu.ImGui.Widgets" Version="4.0.0" />
-    <PackageVersion Include="ktsu.Semantics.Strings" Version="6.0.4" />
+    <PackageVersion Include="ktsu.Semantics.Strings" Version="6.0.5" />
     <PackageVersion Include="ktsu.TextFilter" Version="1.7.13" />
     <PackageVersion Include="Microsoft.TeamFoundationServer.Client" Version="20.256.2" />
     <PackageVersion Include="Octokit" Version="14.0.0" />
