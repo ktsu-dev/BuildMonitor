@@ -1,7 +1,6 @@
-## v1.7.14-pre.1 (prerelease)
+## v1.7.14-pre.2 (prerelease)
 
-Changes since v1.7.13:
+Changes since v1.7.14-pre.1:
 
-- Bump the system group with 2 updates (dependabot[bot])
-- Bump the ktsu group with 19 updates (dependabot[bot])
+- Bump the ktsu group with 4 updates (dependabot[bot])
 
