@@ -86,7 +86,8 @@ internal sealed class Build
 	/// which is every sample the duration estimator reads;</item>
 	/// <item>it is the newest run on a branch that ran within <see cref="BranchRetention"/>.</item>
 	/// </list>
-	/// A branch none of whose runs is kept disappears from the table.
+	/// A branch with any run kept also keeps its newest run, so its row always shows its latest run;
+	/// a branch none of whose runs is kept disappears from the table.
 	/// </remarks>
 	internal int PruneRuns(DateTimeOffset now)
 	{
@@ -111,6 +112,14 @@ internal sealed class Build
 			.Select(branch => branch.MaxBy(run => run.Started)!)
 			.Where(newest => now - newest.Started <= BranchRetention)
 			.Select(newest => newest.Id));
+
+		// A branch is kept or dropped as a whole: when any of its runs is kept, so is its newest run, or the
+		// table would show an older run as the branch's latest (ktsu-dev/BuildMonitor#418).
+		HashSet<BranchName> keptBranches = [.. runs.Where(run => kept.Contains(run.Id)).Select(run => run.Branch)];
+		kept.UnionWith(runs
+			.Where(run => keptBranches.Contains(run.Branch))
+			.GroupBy(run => run.Branch)
+			.Select(branch => branch.MaxBy(run => run.Started)!.Id));
 
 		int removed = 0;
 		foreach (Run run in runs.Where(run => !kept.Contains(run.Id)))
