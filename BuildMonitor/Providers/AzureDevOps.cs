@@ -423,19 +423,16 @@ internal sealed class AzureDevOps : BuildProvider
 	/// <returns>The owner's repository for the project.</returns>
 	internal Repository TrackProject(Owner owner, RepositoryId repositoryId, RepositoryName repositoryName)
 	{
-		bool isNew = false;
-		Repository repository = owner.Repositories.GetOrAdd(repositoryId, _ =>
-		{
-			isNew = true;
-			return owner.CreateRepository(repositoryName, repositoryId);
-		});
-
-		if (isNew)
+		Repository created = owner.CreateRepository(repositoryName, repositoryId);
+		if (owner.Repositories.TryAdd(repositoryId, created))
 		{
 			Log.Info($"{Name}: Added repository '{repositoryName}' (ID: {repositoryId}) for owner '{owner.Name}'");
 			BuildMonitor.QueueSaveAppData();
+			return created;
 		}
-		else if (repository.UpdateName(repositoryName))
+
+		Repository repository = owner.Repositories[repositoryId];
+		if (repository.UpdateName(repositoryName))
 		{
 			Log.Info($"{Name}: Project {repositoryId} renamed to '{repositoryName}' for owner '{owner.Name}'");
 			BuildMonitor.QueueSaveAppData();
