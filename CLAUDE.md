@@ -96,7 +96,10 @@ The application uses a **GetOrAdd pattern** to ensure existing entities are upda
 
 **Repository Updates:**
 - Uses `ConcurrentDictionary.GetOrAdd()` instead of `TryAdd()` to get existing or create new
-- Always updates mutable properties after getting the entity:
+- Always updates mutable properties after getting the entity (`Repository.UpdateProperties`):
+  - `Name`: Updated when the repository is renamed. Repositories are keyed by id, so without this a renamed
+    repository keeps its old name, and its requests follow a redirect that ends once the old name is reused
+  - Azure DevOps projects get the same name sync through `Repository.UpdateName`
   - `IsPrivate`: Updated when repository visibility changes
   - `IsArchived`: Updated when repository is archived/unarchived
   - `IsFork`: Updated when repository fork status changes

@@ -202,7 +202,12 @@ internal sealed class AzureDevOps : BuildProvider
 				Owner owner = Owners[ownerName];
 				RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
 				RepositoryName repositoryName = project.Name.As<RepositoryName>();
-				_ = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
+				Repository repository = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
+				if (repository.UpdateName(repositoryName))
+				{
+					Log.Info($"{Name}: Project {repositoryId} renamed to '{repositoryName}'");
+					BuildMonitor.QueueSaveAppData();
+				}
 			}
 			Log.Info($"{Name}: DiscoverProjects found {projectCount} project(s)");
 		}).ConfigureAwait(false);
@@ -244,11 +249,16 @@ internal sealed class AzureDevOps : BuildProvider
 
 					// Get existing repository or create new one
 					bool isNew = !owner.Repositories.ContainsKey(repositoryId);
-					_ = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
+					Repository repository = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
 
 					if (isNew)
 					{
 						Log.Info($"{Name}: Added repository '{repositoryName}' (ID: {repositoryId}) for owner '{owner.Name}'");
+						BuildMonitor.QueueSaveAppData();
+					}
+					else if (repository.UpdateName(repositoryName))
+					{
+						Log.Info($"{Name}: Project {repositoryId} renamed to '{repositoryName}' for owner '{owner.Name}'");
 						BuildMonitor.QueueSaveAppData();
 					}
 					break;
