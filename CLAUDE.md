@@ -217,6 +217,10 @@ The application implements sophisticated rate limit management to avoid hitting 
 - Gets `ProjectHttpClient` and `BuildHttpClient` from connection
 - `UpdateAzureDevOpsClientCredentials()` recreates clients when credentials change
 - Organization URL format: `https://dev.azure.com/{AccountId}`
+- Project discovery reads every page of the project list through `ListAllProjectsAsync`, following
+  `IPagedList.ContinuationToken` until it is empty. The API returns 100 projects per page by default
+- `UpdateRepositoriesAsync` looks up its owner's project by name with `GetProject` (`FindProjectAsync`), rather than
+  listing every project once per owner; a project that does not exist is reported through `ReportProjectNotFound`
 
 ### Threading and Synchronization
 
