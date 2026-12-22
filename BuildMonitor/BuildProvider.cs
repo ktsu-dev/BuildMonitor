@@ -372,10 +372,15 @@ internal abstract class BuildProvider
 	/// Uses adaptive pacing based on remaining budget, or waits for reset if rate limited.
 	/// </summary>
 	/// <returns>The time to wait before the next request.</returns>
-	protected TimeSpan GetRateLimitWaitTime()
+	/// <remarks>
+	/// The wait follows <see cref="RateLimitResetTime"/>, not the displayed <see cref="Status"/>: a
+	/// status set by another request while the limit is in force must not end the wait early
+	/// (ktsu-dev/BuildMonitor#419).
+	/// </remarks>
+	protected internal TimeSpan GetRateLimitWaitTime()
 	{
-		// If fully rate limited with a known reset time, wait until reset
-		if (Status == ProviderStatus.RateLimited && RateLimitResetTime.HasValue)
+		// If rate limited with a known reset time, wait until reset
+		if (RateLimitResetTime.HasValue)
 		{
 			// Calculate time until reset with a small buffer (5 seconds) for clock skew
 			TimeSpan timeUntilReset = RateLimitResetTime.Value - DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
@@ -538,8 +543,20 @@ internal abstract class BuildProvider
 	/// Clears the provider status back to OK after a successful request.
 	/// Resets rate limit sleep time back to base value if recovering from rate limiting.
 	/// </summary>
+	/// <remarks>
+	/// A rate limit whose reset time is still ahead is kept. Several requests are in flight at once,
+	/// and one sent before the limit was recorded can succeed after it. Clearing the limit then
+	/// resumed polling while GitHub was still refusing requests, which is how a secondary limit's
+	/// <c>Retry-After</c> was lost (ktsu-dev/BuildMonitor#419).
+	/// </remarks>
 	protected void ClearStatus()
 	{
+		bool resetPending = RateLimitResetTime.HasValue && RateLimitResetTime.Value > DateTimeOffset.UtcNow;
+		if (resetPending && Status == ProviderStatus.RateLimited)
+		{
+			return;
+		}
+
 		if (Status != ProviderStatus.OK)
 		{
 			// Reset rate limit sleep back to base value when recovering from rate limiting
@@ -551,6 +568,10 @@ internal abstract class BuildProvider
 			Status = ProviderStatus.OK;
 			StatusMessage = string.Empty;
 			StatusTimestamp = DateTimeOffset.UtcNow;
+		}
+
+		if (!resetPending)
+		{
 			RateLimitResetTime = null;
 		}
 	}
