@@ -13,10 +13,11 @@ internal sealed class RunSync
 	private const int UpdateIntervalMax = 60;
 
 	/// <summary>
-	/// Returns true if the run no longer exists in its parent build's runs collection.
-	/// This happens when the run is deleted or the build/repository is removed.
+	/// Returns true if the run no longer exists in its parent build's runs collection, or its build is no
+	/// longer tracked (see <see cref="Build.IsDetached"/>). This happens when the run is deleted, or the
+	/// build or its repository is removed.
 	/// </summary>
-	internal bool IsOrphaned => !Run.Build.Runs.ContainsKey(Run.Id);
+	internal bool IsOrphaned => !Run.Build.Runs.ContainsKey(Run.Id) || Run.Build.IsDetached;
 
 	/// <summary>
 	/// Gets the priority of this run for API request scheduling.

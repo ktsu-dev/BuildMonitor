@@ -42,10 +42,10 @@ internal sealed class BuildSync
 	private volatile bool forceUpdate;
 
 	/// <summary>
-	/// Returns true if the build no longer exists in its parent repository's builds collection.
-	/// This happens when the build/workflow is deleted or the repository is removed.
+	/// Returns true if the build is no longer tracked: its workflow was deleted, or its repository was
+	/// archived or removed. See <see cref="Build.IsDetached"/>.
 	/// </summary>
-	internal bool IsOrphaned => !Build.Repository.Builds.ContainsKey(Build.Id);
+	internal bool IsOrphaned => Build.IsDetached;
 
 	/// <summary>
 	/// Gets the priority of this build for API request scheduling.
