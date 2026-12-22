@@ -1712,7 +1712,7 @@ internal static class BuildMonitor
 			.Where(b => b.Value.Priority <= b.Value.Build.Owner.BuildProvider.MaxAllowedPriority)
 			.OrderBy(b => b.Value.Priority)];
 
-	private static async Task UpdateRunsAsync()
+	internal static async Task UpdateRunsAsync()
 	{
 		List<KeyValuePair<RunId, RunSync>> runSyncs = SelectRunsToPoll(RunSyncCollection);
 
@@ -1720,7 +1720,7 @@ internal static class BuildMonitor
 		await Task.WhenAll(runSyncs.Select(kvp => kvp.Value.UpdateAsync())).ConfigureAwait(false);
 	}
 
-	private static async Task UpdateBuildsAsync()
+	internal static async Task UpdateBuildsAsync()
 	{
 		List<KeyValuePair<BuildId, BuildSync>> buildSyncs = SelectBuildsToPoll(BuildSyncCollection);
 		if (buildSyncs.Count > 0)

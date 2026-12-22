@@ -26,27 +26,48 @@ public sealed class PollSelectionTests
 
 		internal override Task UpdateRepositoriesAsync(Owner owner) => Task.CompletedTask;
 		internal override Task UpdateBuildsAsync(Repository repository) => Task.CompletedTask;
-		internal override Task UpdateBuildAsync(Build build) => Task.CompletedTask;
-		internal override Task UpdateRunAsync(Run run) => Task.CompletedTask;
+		internal int BuildUpdates { get; private set; }
+
+		internal int RunUpdates { get; private set; }
+
+		internal override Task UpdateBuildAsync(Build build)
+		{
+			BuildUpdates++;
+			return Task.CompletedTask;
+		}
+
+		internal override Task UpdateRunAsync(Run run)
+		{
+			RunUpdates++;
+			return Task.CompletedTask;
+		}
 	}
 
 	[TestInitialize]
 	public void SetUp() => BuildMonitor.AppData = new();
 
 	[TestCleanup]
-	public void TearDown() => BuildMonitor.AppData = new();
-
-	private static Run AddBuildWithRun(RunStatus status)
+	public void TearDown()
 	{
-		Owner owner = new StubProvider().CreateOwner("ktsu-dev".As<OwnerName>());
+		BuildMonitor.AppData = new();
+		BuildMonitor.BuildSyncCollection.Clear();
+		BuildMonitor.RunSyncCollection.Clear();
+	}
+
+	private static Run AddBuildWithRun(RunStatus status) => AddBuildWithRun(status, new StubProvider(), "dotnet.yml");
+
+	private static Run AddBuildWithRun(RunStatus status, StubProvider provider, string buildName)
+	{
+		Owner owner = provider.CreateOwner("ktsu-dev".As<OwnerName>());
 		Repository repository = owner.CreateRepository("BuildMonitor".As<RepositoryName>());
-		Build build = repository.CreateBuild("dotnet.yml".As<BuildName>());
+		Build build = repository.CreateBuild(buildName.As<BuildName>());
 		Assert.IsTrue(repository.Builds.TryAdd(build.Id, build));
 
 		Run run = build.CreateRun("1".As<RunName>());
 		run.Branch = "main".As<BranchName>();
 		run.Status = status;
 		build.Runs[run.Id] = run;
+		build.UpdateFromRun(run);
 		return run;
 	}
 
@@ -119,5 +140,65 @@ public sealed class PollSelectionTests
 
 		// Assert
 		Assert.IsEmpty(polled, "Dropping the filter gate must not drop the interval");
+	}
+
+	[TestMethod]
+	public void RunningBuildsArePolledBeforeSettledOnes()
+	{
+		// Arrange
+		Run settled = AddBuildWithRun(RunStatus.Success, new StubProvider(), "settled.yml");
+		Run running = AddBuildWithRun(RunStatus.Running, new StubProvider(), "running.yml");
+
+		// Act
+		List<KeyValuePair<BuildId, BuildSync>> polled = BuildMonitor.SelectBuildsToPoll([.. DueBuild(settled.Build), .. DueBuild(running.Build)]);
+
+		// Assert
+		Assert.HasCount(2, polled);
+		Assert.AreSame(running.Build, polled[0].Value.Build, "A running build should be polled first");
+	}
+
+	[TestMethod]
+	public void AllDueRunsArePolled()
+	{
+		Run first = AddBuildWithRun(RunStatus.Running, new StubProvider(), "first.yml");
+		Run second = AddBuildWithRun(RunStatus.Pending, new StubProvider(), "second.yml");
+
+		List<KeyValuePair<RunId, RunSync>> polled = BuildMonitor.SelectRunsToPoll([.. DueRun(first), .. DueRun(second)]);
+
+		Assert.HasCount(2, polled);
+	}
+
+	[TestMethod]
+	public async Task TheUpdatePassPollsABuildTheStatusFilterHides()
+	{
+		// Arrange
+		StubProvider provider = new();
+		Run run = AddBuildWithRun(RunStatus.Success, provider, "dotnet.yml");
+		BuildMonitor.AppData.FilterStatus = "failure";
+		(BuildId id, BuildSync sync) = DueBuild(run.Build)[0];
+		Assert.IsTrue(BuildMonitor.BuildSyncCollection.TryAdd(id, sync));
+
+		// Act
+		await BuildMonitor.UpdateBuildsAsync().ConfigureAwait(false);
+
+		// Assert
+		Assert.AreEqual(1, provider.BuildUpdates, "The hidden build should reach its provider");
+	}
+
+	[TestMethod]
+	public async Task TheUpdatePassPollsARunAFilterHides()
+	{
+		// Arrange
+		StubProvider provider = new();
+		Run run = AddBuildWithRun(RunStatus.Running, provider, "dotnet.yml");
+		BuildMonitor.AppData.FilterStatus = "failure";
+		(RunId id, RunSync sync) = DueRun(run)[0];
+		Assert.IsTrue(BuildMonitor.RunSyncCollection.TryAdd(id, sync));
+
+		// Act
+		await BuildMonitor.UpdateRunsAsync().ConfigureAwait(false);
+
+		// Assert
+		Assert.AreEqual(1, provider.RunUpdates, "The hidden running run should reach its provider");
 	}
 }
