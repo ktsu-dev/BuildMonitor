@@ -202,12 +202,7 @@ internal sealed class AzureDevOps : BuildProvider
 				Owner owner = Owners[ownerName];
 				RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
 				RepositoryName repositoryName = project.Name.As<RepositoryName>();
-				Repository repository = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
-				if (repository.UpdateName(repositoryName))
-				{
-					Log.Info($"{Name}: Project {repositoryId} renamed to '{repositoryName}'");
-					BuildMonitor.QueueSaveAppData();
-				}
+				_ = TrackProject(owner, repositoryId, repositoryName);
 			}
 			Log.Info($"{Name}: DiscoverProjects found {projectCount} project(s)");
 		}).ConfigureAwait(false);
@@ -247,20 +242,7 @@ internal sealed class AzureDevOps : BuildProvider
 					RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
 					RepositoryName repositoryName = project.Name.As<RepositoryName>();
 
-					// Get existing repository or create new one
-					bool isNew = !owner.Repositories.ContainsKey(repositoryId);
-					Repository repository = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
-
-					if (isNew)
-					{
-						Log.Info($"{Name}: Added repository '{repositoryName}' (ID: {repositoryId}) for owner '{owner.Name}'");
-						BuildMonitor.QueueSaveAppData();
-					}
-					else if (repository.UpdateName(repositoryName))
-					{
-						Log.Info($"{Name}: Project {repositoryId} renamed to '{repositoryName}' for owner '{owner.Name}'");
-						BuildMonitor.QueueSaveAppData();
-					}
+					_ = TrackProject(owner, repositoryId, repositoryName);
 					break;
 				}
 			}
@@ -428,6 +410,38 @@ internal sealed class AzureDevOps : BuildProvider
 
 		run.Build.UpdateFromRun(run);
 		BuildMonitor.QueueSaveAppData();
+	}
+
+	/// <summary>
+	/// Records a project as its owner's repository: adds it when it is new, and otherwise takes the
+	/// project's current name. Projects are keyed by id, so a renamed project comes back to its
+	/// existing entry, and without the name sync it would keep its old name (ktsu-dev/BuildMonitor#320).
+	/// </summary>
+	/// <param name="owner">The owner the project belongs to.</param>
+	/// <param name="repositoryId">The project's id.</param>
+	/// <param name="repositoryName">The project's current name.</param>
+	/// <returns>The owner's repository for the project.</returns>
+	internal Repository TrackProject(Owner owner, RepositoryId repositoryId, RepositoryName repositoryName)
+	{
+		bool isNew = false;
+		Repository repository = owner.Repositories.GetOrAdd(repositoryId, _ =>
+		{
+			isNew = true;
+			return owner.CreateRepository(repositoryName, repositoryId);
+		});
+
+		if (isNew)
+		{
+			Log.Info($"{Name}: Added repository '{repositoryName}' (ID: {repositoryId}) for owner '{owner.Name}'");
+			BuildMonitor.QueueSaveAppData();
+		}
+		else if (repository.UpdateName(repositoryName))
+		{
+			Log.Info($"{Name}: Project {repositoryId} renamed to '{repositoryName}' for owner '{owner.Name}'");
+			BuildMonitor.QueueSaveAppData();
+		}
+
+		return repository;
 	}
 
 	internal void ReportProjectNotFound(OwnerName ownerName) =>
