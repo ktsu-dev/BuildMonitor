@@ -87,8 +87,9 @@ public sealed class GitHubInFlightRateLimitTests
 		GitHub provider = await RunAnInFlightSuccessAcrossASecondaryLimit().ConfigureAwait(false);
 
 		Assert.AreEqual(ProviderStatus.RateLimited, provider.Status, "A's success must not clear a limit that is still in force");
-		Assert.IsNotNull(provider.RateLimitResetTime);
-		Assert.IsGreaterThan(DateTimeOffset.UtcNow.AddSeconds(100), provider.RateLimitResetTime.Value);
+		Assert.IsTrue(
+			provider.RateLimitResetTime is { } resetTime && resetTime > DateTimeOffset.UtcNow.AddSeconds(100),
+			"The limit's reset should still be about 120 s away");
 	}
 
 	[TestMethod]
