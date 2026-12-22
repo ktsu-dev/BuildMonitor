@@ -2,6 +2,8 @@
 
 namespace ktsu.BuildMonitor.Test;
 
+using System.Net;
+
 using ktsu.Semantics.Strings;
 
 using Microsoft.TeamFoundation.Core.WebApi;
@@ -163,5 +165,36 @@ public sealed class AzureDevOpsProjectPagingTests
 		Assert.IsEmpty(owner.Repositories);
 		Assert.AreEqual(ProviderStatus.Error, provider.Status);
 		Assert.Contains("'Missing' not found", provider.StatusMessage);
+	}
+
+	[TestMethod]
+	public async Task AProjectThatDoesNotExistByIdIsFoundAsNull()
+	{
+		// Act
+		TeamProject? project = await AzureDevOps.FindProjectAsync(
+			() => throw new ProjectDoesNotExistException("TF200016: The following project does not exist")).ConfigureAwait(false);
+
+		// Assert
+		Assert.IsNull(project);
+	}
+
+	[TestMethod]
+	public async Task ANotFoundResponseIsFoundAsNull()
+	{
+		// Act
+		TeamProject? project = await AzureDevOps.FindProjectAsync(
+			() => throw new VssServiceResponseException(HttpStatusCode.NotFound, "Not Found", null)).ConfigureAwait(false);
+
+		// Assert
+		Assert.IsNull(project);
+	}
+
+	[TestMethod]
+	public async Task AnyOtherFailedResponseStillThrows()
+	{
+		// The request wrapper handles every other failure, such as an expired token, so the lookup must not swallow it
+		await Assert.ThrowsExactlyAsync<VssServiceResponseException>(
+			() => AzureDevOps.FindProjectAsync(
+				() => throw new VssServiceResponseException(HttpStatusCode.Unauthorized, "Unauthorized", null))).ConfigureAwait(false);
 	}
 }
