@@ -183,30 +183,36 @@ internal sealed class AzureDevOps : BuildProvider
 		}
 
 		Log.Info($"{Name}: Discovering projects for organization '{AccountId}'");
-		await MakeAzureDevOpsRequestAsync($"{Name}/discover", async () =>
+		await MakeAzureDevOpsRequestAsync($"{Name}/discover",
+			() => AddDiscoveredProjectsAsync(token => session.ProjectClient.GetProjects(continuationToken: token))).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// Adds an owner, and its project's repository entry, for every project in the organization,
+	/// reading every page of the project list.
+	/// </summary>
+	/// <param name="getPage">Fetches the page a continuation token names, or the first page for <see langword="null"/>.</param>
+	/// <returns>A task that completes when every project has been added.</returns>
+	internal async Task AddDiscoveredProjectsAsync(Func<string?, Task<IPagedList<TeamProjectReference>>> getPage)
+	{
+		List<TeamProjectReference> projects = await ListAllProjectsAsync(getPage).ConfigureAwait(false);
+
+		foreach (TeamProjectReference? project in projects)
 		{
-			List<TeamProjectReference> projects = await ListAllProjectsAsync(
-				token => session.ProjectClient.GetProjects(continuationToken: token)).ConfigureAwait(false);
-
-			int projectCount = 0;
-			foreach (TeamProjectReference? project in projects)
+			OwnerName ownerName = project.Name.As<OwnerName>();
+			if (Owners.TryAdd(ownerName, CreateOwner(ownerName)))
 			{
-				projectCount++;
-				OwnerName ownerName = project.Name.As<OwnerName>();
-				if (Owners.TryAdd(ownerName, CreateOwner(ownerName)))
-				{
-					Log.Info($"{Name}: Discovered new project '{project.Name}' (ID: {project.Id})");
-					BuildMonitor.QueueSaveAppData();
-				}
-
-				// Always ensure repository entry exists for this project
-				Owner owner = Owners[ownerName];
-				RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
-				RepositoryName repositoryName = project.Name.As<RepositoryName>();
-				_ = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
+				Log.Info($"{Name}: Discovered new project '{project.Name}' (ID: {project.Id})");
+				BuildMonitor.QueueSaveAppData();
 			}
-			Log.Info($"{Name}: DiscoverProjects found {projectCount} project(s)");
-		}).ConfigureAwait(false);
+
+			// Always ensure repository entry exists for this project
+			Owner owner = Owners[ownerName];
+			RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
+			RepositoryName repositoryName = project.Name.As<RepositoryName>();
+			_ = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
+		}
+		Log.Info($"{Name}: DiscoverProjects found {projects.Count} project(s)");
 	}
 
 	internal override async Task UpdateRepositoriesAsync(Owner owner)
@@ -225,35 +231,43 @@ internal sealed class AzureDevOps : BuildProvider
 		}
 
 		Log.Debug($"{Name}: UpdateRepositoriesAsync for owner '{owner.Name}'");
-		await MakeAzureDevOpsRequestAsync($"{Name}/{owner.Name}", async () =>
+		// In Azure DevOps, projects are the top-level containers, and the owner name names one
+		await MakeAzureDevOpsRequestAsync($"{Name}/{owner.Name}",
+			() => UpdateOwnerProjectAsync(owner, () => session.ProjectClient.GetProject(owner.Name.ToString()))).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// Looks up the project an owner names and records it as the owner's repository, or reports
+	/// the project as not found. It asks for that one project rather than listing the
+	/// organization's projects to find it: the list is paged, so a project past the first page was
+	/// reported missing (ktsu-dev/BuildMonitor#321).
+	/// </summary>
+	/// <param name="owner">The owner whose project to look up.</param>
+	/// <param name="getProject">Fetches the owner's project by name.</param>
+	/// <returns>A task that completes when the owner's repository is recorded or the error reported.</returns>
+	internal async Task UpdateOwnerProjectAsync(Owner owner, Func<Task<TeamProject>> getProject)
+	{
+		TeamProject? project = await FindProjectAsync(getProject).ConfigureAwait(false);
+
+		if (project == null)
 		{
-			// In Azure DevOps, projects are the top-level containers
-			// The owner name represents a project in Azure DevOps. Ask for that one project by name
-			// rather than listing the organization's projects to find it: the list is paged, so a
-			// project past the first page was reported missing (ktsu-dev/BuildMonitor#321)
-			TeamProject? project = await FindProjectAsync(
-				() => session.ProjectClient.GetProject(owner.Name.ToString())).ConfigureAwait(false);
+			Log.Warning($"{Name}: Project '{owner.Name}' not found in organization '{AccountId}'");
+			ReportProjectNotFound(owner.Name);
+			return;
+		}
 
-			if (project == null)
-			{
-				Log.Warning($"{Name}: Project '{owner.Name}' not found in organization '{AccountId}'");
-				ReportProjectNotFound(owner.Name);
-				return;
-			}
+		RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
+		RepositoryName repositoryName = project.Name.As<RepositoryName>();
 
-			RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
-			RepositoryName repositoryName = project.Name.As<RepositoryName>();
+		// Get existing repository or create new one
+		bool isNew = !owner.Repositories.ContainsKey(repositoryId);
+		_ = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
 
-			// Get existing repository or create new one
-			bool isNew = !owner.Repositories.ContainsKey(repositoryId);
-			_ = owner.Repositories.GetOrAdd(repositoryId, _ => owner.CreateRepository(repositoryName, repositoryId));
-
-			if (isNew)
-			{
-				Log.Info($"{Name}: Added repository '{repositoryName}' (ID: {repositoryId}) for owner '{owner.Name}'");
-				BuildMonitor.QueueSaveAppData();
-			}
-		}).ConfigureAwait(false);
+		if (isNew)
+		{
+			Log.Info($"{Name}: Added repository '{repositoryName}' (ID: {repositoryId}) for owner '{owner.Name}'");
+			BuildMonitor.QueueSaveAppData();
+		}
 	}
 
 	internal override async Task UpdateBuildsAsync(Repository repository)

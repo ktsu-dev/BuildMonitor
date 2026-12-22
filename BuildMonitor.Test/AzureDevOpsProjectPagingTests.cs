@@ -2,6 +2,8 @@
 
 namespace ktsu.BuildMonitor.Test;
 
+using ktsu.Semantics.Strings;
+
 using Microsoft.TeamFoundation.Core.WebApi;
 using Microsoft.VisualStudio.Services.WebApi;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -106,5 +108,60 @@ public sealed class AzureDevOpsProjectPagingTests
 
 		// Assert
 		Assert.AreSame(expected, project);
+	}
+
+	[TestMethod]
+	public async Task DiscoveryAddsAnOwnerForAProjectPastTheFirstPage()
+	{
+		// Arrange
+		AzureDevOps provider = new();
+		List<TeamProjectReference> firstPage = Projects(0, 100);
+		List<TeamProjectReference> secondPage = Projects(100, 50);
+		Task<IPagedList<TeamProjectReference>> GetPage(string? token) =>
+			Task.FromResult<IPagedList<TeamProjectReference>>(token == null
+				? new PagedList<TeamProjectReference>(firstPage, "100")
+				: new PagedList<TeamProjectReference>(secondPage, null));
+
+		// Act
+		await provider.AddDiscoveredProjectsAsync(GetPage).ConfigureAwait(false);
+
+		// Assert
+		Assert.HasCount(150, provider.Owners);
+		Owner last = provider.Owners["Project 149".As<OwnerName>()];
+		Assert.IsTrue(last.Repositories.ContainsKey(secondPage[^1].Id.ToString().As<RepositoryId>()));
+	}
+
+	[TestMethod]
+	public async Task AnOwnerWhoseProjectExistsGetsItsRepository()
+	{
+		// Arrange
+		AzureDevOps provider = new();
+		Owner owner = provider.CreateOwner("Project 150".As<OwnerName>());
+		TeamProject project = new() { Id = Guid.NewGuid(), Name = "Project 150" };
+
+		// Act
+		await provider.UpdateOwnerProjectAsync(owner, () => Task.FromResult(project)).ConfigureAwait(false);
+
+		// Assert
+		Repository repository = owner.Repositories[project.Id.ToString().As<RepositoryId>()];
+		Assert.AreEqual("Project 150".As<RepositoryName>(), repository.Name);
+		Assert.AreNotEqual(ProviderStatus.Error, provider.Status);
+	}
+
+	[TestMethod]
+	public async Task AnOwnerWhoseProjectDoesNotExistReportsItNotFound()
+	{
+		// Arrange
+		AzureDevOps provider = new();
+		Owner owner = provider.CreateOwner("Missing".As<OwnerName>());
+
+		// Act
+		await provider.UpdateOwnerProjectAsync(
+			owner, () => throw new ProjectDoesNotExistWithNameException("TF200016: The following project does not exist: Missing")).ConfigureAwait(false);
+
+		// Assert
+		Assert.IsEmpty(owner.Repositories);
+		Assert.AreEqual(ProviderStatus.Error, provider.Status);
+		Assert.Contains("'Missing' not found", provider.StatusMessage);
 	}
 }
