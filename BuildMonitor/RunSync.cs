@@ -13,6 +13,14 @@ internal sealed class RunSync
 	private const int UpdateIntervalMax = 60;
 
 	/// <summary>
+	/// Gets the time since the run was last polled, or <see langword="null"/> to read it from the
+	/// timer the poll restarts. Lets a test make a run due without waiting out its interval.
+	/// </summary>
+	internal Func<TimeSpan>? ElapsedOverride { get; init; }
+
+	private TimeSpan Elapsed => ElapsedOverride?.Invoke() ?? UpdateTimer.Elapsed;
+
+	/// <summary>
 	/// Returns true if the run no longer exists in its parent build's runs collection.
 	/// This happens when the run is deleted or the build/repository is removed.
 	/// </summary>
@@ -24,7 +32,7 @@ internal sealed class RunSync
 	/// </summary>
 	internal RequestPriority Priority => Run.IsOngoing ? RequestPriority.High : RequestPriority.Low;
 
-	internal bool ShouldUpdate => !IsOrphaned && Run.IsOngoing && UpdateTimer.Elapsed.TotalSeconds >= UpdateIntervalCurrent;
+	internal bool ShouldUpdate => !IsOrphaned && Run.IsOngoing && Elapsed.TotalSeconds >= UpdateIntervalCurrent;
 
 	internal RunSync() => UpdateTimer.Start();
 
