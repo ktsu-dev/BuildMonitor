@@ -49,9 +49,17 @@ internal static class ColumnFilter
 	{
 		IEnumerable<string> tokens = filter
 			.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-			.Select(token => GlobPrefixes.Contains(token[0])
-				? token.Length == 1 ? token : $"{token[0]}*{token[1..]}*"
-				: $"*{token}*");
+			.Select(WrapGlobWord);
 		return string.Join(' ', tokens);
+	}
+
+	private static string WrapGlobWord(string token)
+	{
+		if (!GlobPrefixes.Contains(token[0]))
+		{
+			return $"*{token}*";
+		}
+
+		return token.Length == 1 ? token : $"{token[0]}*{token[1..]}*";
 	}
 }
