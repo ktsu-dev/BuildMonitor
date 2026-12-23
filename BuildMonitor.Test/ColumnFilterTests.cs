@@ -62,6 +62,24 @@ public sealed class ColumnFilterTests
 	}
 
 	[TestMethod]
-	public void OnlyUnprefixedGlobWordsAreWrapped() =>
-		Assert.AreEqual("*a* -b !c ^d +e *f*", ColumnFilter.MakeGlobMatchAnywhere("a -b  !c ^d +e f"));
+	public void AGlobExclusionHidesEveryBranchContainingTheWord()
+	{
+		Assert.IsFalse(ColumnFilter.IsMatch("dependabot/nuget/x", "-dependabot", TextFilterType.Glob, WholeString));
+		Assert.IsTrue(ColumnFilter.IsMatch("main", "-dependabot", TextFilterType.Glob, WholeString));
+	}
+
+	[TestMethod]
+	public void ARequiredGlobWordMatchesAnywhere()
+	{
+		Assert.IsTrue(ColumnFilter.IsMatch("release/2.0", "+release", TextFilterType.Glob, WholeString));
+		Assert.IsFalse(ColumnFilter.IsMatch("main", "+release", TextFilterType.Glob, WholeString));
+	}
+
+	[TestMethod]
+	public void EveryGlobWordIsWrappedAfterItsPrefix() =>
+		Assert.AreEqual("*a* -*b* !*c* ^*d* +*e* *f*", ColumnFilter.MakeGlobMatchAnywhere("a -b  !c ^d +e f"));
+
+	[TestMethod]
+	public void ABarePrefixIsLeftAlone() =>
+		Assert.AreEqual("- + *a*", ColumnFilter.MakeGlobMatchAnywhere("- + a"));
 }
