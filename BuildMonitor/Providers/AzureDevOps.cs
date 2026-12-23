@@ -335,7 +335,7 @@ internal sealed class AzureDevOps : BuildProvider
 		}
 
 		Log.Debug($"{Name}: UpdateBuildAsync for '{build.Owner.Name}/{build.Repository.Name}/{build.Name}' (definition ID: {build.Id})");
-		await MakeAzureDevOpsRequestAsync($"{Name}/{build.Owner.Name}/{build.Repository.Name}/{build.Name}", async () =>
+		await MakeAzureDevOpsRequestAsync(BuildMonitor.BuildRequestKey(build), async () =>
 		{
 			List<Microsoft.TeamFoundation.Build.WebApi.Build> builds = await session.BuildClient.GetBuildsAsync(
 				build.Owner.Name,
@@ -371,7 +371,7 @@ internal sealed class AzureDevOps : BuildProvider
 		}
 
 		Log.Debug($"{Name}: UpdateRunAsync for run '{run.Name}' (ID: {run.Id}) in '{run.Owner.Name}/{run.Repository.Name}/{run.Build.Name}'");
-		await MakeAzureDevOpsRequestAsync($"{Name}/{run.Owner.Name}/{run.Repository.Name}/{run.Build.Name}/{run.Name}", async () =>
+		await MakeAzureDevOpsRequestAsync($"{BuildMonitor.BuildRequestKey(run.Build)}/{run.Name}", async () =>
 		{
 			Microsoft.TeamFoundation.Build.WebApi.Build azureBuild = await session.BuildClient.GetBuildAsync(
 				run.Owner.Name,

@@ -1160,7 +1160,7 @@ internal static class BuildMonitor
 
 	private static void RenderBuildBranchContextMenu(Build build, BranchName branch, Run latestRun, bool shouldOpenContextMenu)
 	{
-		string contextMenuId = $"ContextMenu_{build.Owner.Name}_{build.Repository.Name}_{build.Name}_{branch}";
+		string contextMenuId = ContextMenuId(build, branch);
 
 		if (shouldOpenContextMenu)
 		{
@@ -1498,13 +1498,30 @@ internal static class BuildMonitor
 
 	private static bool IsBuildUpdating(Build build)
 	{
-		string buildKey = $"{build.Repository.Owner.BuildProvider.Name}/{build.Owner.Name}/{build.Repository.Name}/{build.Name}";
+		string buildKey = BuildRequestKey(build);
 		return ActiveRequests.Keys.Any(k => IsRequestForBuild(k, buildKey));
 	}
 
 	/// <summary>
+	/// The popup ID of a build's row on one branch. It is keyed on the build's id, not its name,
+	/// because two workflows can share a display name; with the name both rows opened one menu that
+	/// listed every section twice (ktsu-dev/BuildMonitor#376). Provider and owner are included
+	/// because Azure DevOps definition ids repeat across projects.
+	/// </summary>
+	internal static string ContextMenuId(Build build, BranchName branch) =>
+		$"ContextMenu_{build.Repository.Owner.BuildProvider.Name}_{build.Owner.Name}_{build.Repository.Name}_{build.Id}_{branch}";
+
+	/// <summary>
+	/// The in-flight request key of a build's poll; a run's poll appends <c>/{run.Name}</c>. It is
+	/// keyed on the build's id so that polling one of two same-named workflows doesn't mark the other
+	/// as updating (ktsu-dev/BuildMonitor#376).
+	/// </summary>
+	internal static string BuildRequestKey(Build build) =>
+		$"{build.Repository.Owner.BuildProvider.Name}/{build.Owner.Name}/{build.Repository.Name}/{build.Id}";
+
+	/// <summary>
 	/// Whether a request key is the build's own poll or one of its runs' polls. Request keys end in
-	/// <c>/{build.Name}</c> or <c>/{build.Name}/{run.Name}</c>, so the build key has to match a whole
+	/// <c>/{build.Id}</c> or <c>/{build.Id}/{run.Name}</c>, so the build key has to match a whole
 	/// segment: a bare prefix test let a build named <c>Build</c> light up while
 	/// <c>Build and Release</c> was being polled.
 	/// </summary>

@@ -412,7 +412,7 @@ internal sealed partial class GitHub : BuildProvider
 
 		try
 		{
-			await MakeGitHubRequestAsync($"{Name}/{build.Owner.Name}/{build.Repository.Name}/{build.Name}", async () =>
+			await MakeGitHubRequestAsync(BuildMonitor.BuildRequestKey(build), async () =>
 		{
 			WorkflowRunsResponse gitHubRuns = await GitHubRuns.ListByWorkflow(build.Owner.Name, build.Repository.Name, long.Parse(build.Id, CultureInfo.InvariantCulture), new(), new()
 			{
@@ -446,7 +446,7 @@ internal sealed partial class GitHub : BuildProvider
 
 		try
 		{
-			await MakeGitHubRequestAsync($"{Name}/{run.Owner.Name}/{run.Repository.Name}/{run.Build.Name}/{run.Name}", async () =>
+			await MakeGitHubRequestAsync($"{BuildMonitor.BuildRequestKey(run.Build)}/{run.Name}", async () =>
 			{
 				WorkflowRun gitHubRun = await GitHubRuns.Get(run.Owner.Name, run.Repository.Name, long.Parse(run.Id, CultureInfo.InvariantCulture)).ConfigureAwait(false);
 				await UpdateRunFromWorkflowAsync(run, gitHubRun).ConfigureAwait(false);
