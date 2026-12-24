@@ -174,13 +174,15 @@ The application implements sophisticated rate limit management to avoid hitting 
 
 **Wait Time Calculation:**
 - `GetRateLimitWaitTime()`: Returns the appropriate delay before the next request
-- When fully rate limited: waits until reset time (capped at 10 minutes)
+- While `RateLimitResetTime` is ahead: waits until reset time (capped at 10 minutes), whatever `Status` shows, so an
+  error reported meanwhile does not end the wait
 - Otherwise: uses the larger of adaptive pacing delay or current `RateLimitSleep`
 - Includes 5-second buffer for clock skew when waiting for reset
 
 **Rate Limit Recovery:**
 - `ClearStatus()`: Resets `RateLimitSleep` back to base delay (500ms) when recovering
-- Status automatically clears on first successful request after rate limiting
+- Status automatically clears on the first successful request once the reset time has passed. A request that
+  succeeds before then was in flight when the limit was recorded, so it leaves the limit in place (#419)
 
 ### Authentication and Credentials
 
