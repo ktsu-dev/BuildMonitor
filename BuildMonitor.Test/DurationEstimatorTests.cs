@@ -293,4 +293,74 @@ public sealed class DurationEstimatorTests
 		// Assert
 		Assert.AreEqual(TimeSpan.FromMinutes(10), estimate);
 	}
+
+	/// <summary>
+	/// Builds the history from ktsu-dev/BuildMonitor#429: twenty runs, the newest
+	/// <paramref name="newRuns"/> at <paramref name="newMinutes"/> and the rest at
+	/// <paramref name="oldMinutes"/>.
+	/// </summary>
+	private static Build BuildWithLevelShift(int newRuns, double newMinutes, double oldMinutes) =>
+		BuildWithDurations([.. Enumerable.Repeat(newMinutes, newRuns), .. Enumerable.Repeat(oldMinutes, DurationEstimator.MaxSamplesToConsider - newRuns)]);
+
+	/// <summary>
+	/// When a build lastingly changes length, the newest runs at the new length sit outside the
+	/// IQR fence of a history still made mostly of the old length. Two or more of them agreeing
+	/// is a level shift, not noise, so the estimate follows them instead of discarding them
+	/// (ktsu-dev/BuildMonitor#429).
+	/// </summary>
+	/// <param name="newRuns">How many of the newest runs are at the new length.</param>
+	/// <param name="newMinutes">The new length.</param>
+	/// <param name="oldMinutes">The length of every older run.</param>
+	[TestMethod]
+	[DataRow(2, 10.0, 5.0)]
+	[DataRow(3, 10.0, 5.0)]
+	[DataRow(5, 10.0, 5.0)]
+	[DataRow(2, 5.0, 10.0)]
+	[DataRow(3, 5.0, 10.0)]
+	[DataRow(5, 5.0, 10.0)]
+	public void TheEstimateFollowsANewLengthOnceTwoRunsAgree(int newRuns, double newMinutes, double oldMinutes)
+	{
+		// Arrange
+		Build build = BuildWithLevelShift(newRuns, newMinutes, oldMinutes);
+
+		// Act
+		TimeSpan estimate = DurationEstimator.EstimateDuration(build);
+		EstimationStats stats = DurationEstimator.GetEstimationStats(build);
+
+		// Assert
+		Assert.AreEqual(TimeSpan.FromMinutes(newMinutes), estimate);
+		Assert.AreEqual(estimate, stats.Estimate, "The debug figures must apply the same rule as the estimate.");
+		Assert.AreEqual(newRuns, stats.SampleCount);
+	}
+
+	/// <summary>
+	/// One newest run outside the fence is still an isolated outlier, in either direction, so the
+	/// estimate stays at the established length (ktsu-dev/BuildMonitor#429).
+	/// </summary>
+	/// <param name="newMinutes">The length of the single newest run.</param>
+	[TestMethod]
+	[DataRow(10.0)]
+	[DataRow(2.0)]
+	public void ASingleNewestOutlierIsStillIgnored(double newMinutes)
+	{
+		// Arrange
+		Build build = BuildWithLevelShift(1, newMinutes, 5.0);
+
+		// Act & Assert
+		Assert.AreEqual(TimeSpan.FromMinutes(5), DurationEstimator.EstimateDuration(build));
+		Assert.AreEqual(TimeSpan.FromMinutes(5), DurationEstimator.GetEstimationStats(build).Estimate);
+	}
+
+	/// <summary>
+	/// Two newest runs outside the fence on opposite sides are two outliers, not a new length.
+	/// </summary>
+	[TestMethod]
+	public void TwoNewestOutliersOnOppositeSidesAreStillIgnored()
+	{
+		// Arrange
+		Build build = BuildWithDurations([30, 1, .. Enumerable.Repeat(10.0, 18)]);
+
+		// Act & Assert
+		Assert.AreEqual(TimeSpan.FromMinutes(10), DurationEstimator.EstimateDuration(build));
+	}
 }

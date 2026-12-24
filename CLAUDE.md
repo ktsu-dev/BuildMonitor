@@ -413,6 +413,11 @@ Build duration estimation uses sophisticated statistical methods via `DurationEs
    - Calculates Q1 (25th percentile) and Q3 (75th percentile)
    - Removes values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`
    - Falls back to median if too many samples removed (< 3 remaining)
+   - **Level shift**: if the newest 2 or more runs all fall outside the fence on the same side, the
+     build has lastingly changed length, and the estimate uses those runs alone. Otherwise the
+     fence, drawn over a history still mostly at the old length, would drop exactly the runs that
+     show the new one, and the estimate would lag by ~5 runs (ktsu-dev/BuildMonitor#429). A single
+     newest run past the fence is still an outlier. `GetEstimationStats` applies the same rule
 4. **Exponentially Weighted Average**: Recent runs have higher weight
    - Weight decreases by 70% for each older sample (decay factor: 0.3)
    - Most recent run has weight 1.0, next has 0.7, next has 0.49, etc.
