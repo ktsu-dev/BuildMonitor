@@ -283,6 +283,9 @@ The UI uses radial progress bars (from `ImGuiWidgets.RadialProgressBar`) for:
 - Match options: Case-sensitive, whole word, etc.
 - Filters are persisted per column in AppData
 - Empty repositories hidden when build name, branch, or status filters are active
+- Filters choose only what the table shows, never what is polled. `SelectBuildsToPoll` and
+  `SelectRunsToPoll` read no filter: a build hidden under a "failure" Status filter must still be
+  polled, or its next failure never appears (ktsu-dev/BuildMonitor#318)
 
 **Column Width Management:**
 - Widths are persisted in `AppData.ColumnWidths` dictionary
