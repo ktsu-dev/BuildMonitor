@@ -316,23 +316,9 @@ internal sealed partial class GitHub : BuildProvider
 					Log.Info($"GitHub: Discovered repository: {owner.Name}/{repositoryName}");
 				}
 
-				// Always update properties in case they changed
-				bool hasChanges = false;
-				if (repository.IsPrivate != gitHubRepository.Private)
-				{
-					repository.IsPrivate = gitHubRepository.Private;
-					hasChanges = true;
-				}
-				if (repository.IsArchived != gitHubRepository.Archived)
-				{
-					repository.IsArchived = gitHubRepository.Archived;
-					hasChanges = true;
-				}
-				if (repository.IsFork != gitHubRepository.Fork)
-				{
-					repository.IsFork = gitHubRepository.Fork;
-					hasChanges = true;
-				}
+				// Always update properties in case they changed, the name included: the repository is
+				// found by id, so a rename lands on the existing entry
+				bool hasChanges = repository.UpdateProperties(repositoryName, gitHubRepository.Private, gitHubRepository.Archived, gitHubRepository.Fork);
 
 				if (hasChanges)
 				{
