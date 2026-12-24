@@ -46,8 +46,8 @@ public sealed class AzureDevOpsProjectPagingTests
 
 		// Assert
 		Assert.HasCount(150, projects);
-		CollectionAssert.AreEqual(firstPage.Concat(secondPage).ToList(), projects);
-		CollectionAssert.AreEqual(new string?[] { null, "100" }, requestedTokens);
+		Assert.AreSequenceEqual(firstPage.Concat(secondPage), projects);
+		Assert.AreSequenceEqual([null, "100"], requestedTokens);
 	}
 
 	[TestMethod]

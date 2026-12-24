@@ -96,7 +96,10 @@ The application uses a **GetOrAdd pattern** to ensure existing entities are upda
 
 **Repository Updates:**
 - Uses `ConcurrentDictionary.GetOrAdd()` instead of `TryAdd()` to get existing or create new
-- Always updates mutable properties after getting the entity:
+- Always updates mutable properties after getting the entity (`Repository.UpdateProperties`):
+  - `Name`: Updated when the repository is renamed. Repositories are keyed by id, so without this a renamed
+    repository keeps its old name, and its requests follow a redirect that ends once the old name is reused
+  - Azure DevOps projects get the same name sync through `Repository.UpdateName`
   - `IsPrivate`: Updated when repository visibility changes
   - `IsArchived`: Updated when repository is archived/unarchived
   - `IsFork`: Updated when repository fork status changes
@@ -122,6 +125,8 @@ The application uses a **GetOrAdd pattern** to ensure existing entities are upda
   - it is one of the build's `Build.RetainedNewestRuns` (50) newest runs
   - it is one of the newest `DurationEstimator.MaxSamplesToConsider` (20) successful runs, so the estimator keeps its full sample
   - it is the newest run on a branch that ran within `Build.BranchRetention` (30 days)
+  - it is the newest run on a branch that has any other run kept, so a row never shows an older run as the
+    branch's latest (#418)
 - Every other run is removed, so a merged and deleted branch loses its table row once it falls outside both the
   newest runs and the retention window, and the app data file stays bounded
 
@@ -169,13 +174,15 @@ The application implements sophisticated rate limit management to avoid hitting 
 
 **Wait Time Calculation:**
 - `GetRateLimitWaitTime()`: Returns the appropriate delay before the next request
-- When fully rate limited: waits until reset time (capped at 10 minutes)
+- While `RateLimitResetTime` is ahead: waits until reset time (capped at 10 minutes), whatever `Status` shows, so an
+  error reported meanwhile does not end the wait
 - Otherwise: uses the larger of adaptive pacing delay or current `RateLimitSleep`
 - Includes 5-second buffer for clock skew when waiting for reset
 
 **Rate Limit Recovery:**
 - `ClearStatus()`: Resets `RateLimitSleep` back to base delay (500ms) when recovering
-- Status automatically clears on first successful request after rate limiting
+- Status automatically clears on the first successful request once the reset time has passed. A request that
+  succeeds before then was in flight when the limit was recorded, so it leaves the limit in place (#419)
 
 ### Authentication and Credentials
 
@@ -285,6 +292,9 @@ The UI uses radial progress bars (from `ImGuiWidgets.RadialProgressBar`) for:
 - Match options: Case-sensitive, whole word, etc.
 - Filters are persisted per column in AppData
 - Empty repositories hidden when build name, branch, or status filters are active
+- Filters choose only what the table shows, never what is polled. `SelectBuildsToPoll` and
+  `SelectRunsToPoll` read no filter: a build hidden under a "failure" Status filter must still be
+  polled, or its next failure never appears (ktsu-dev/BuildMonitor#318)
 
 **Column Width Management:**
 - Widths are persisted in `AppData.ColumnWidths` dictionary
@@ -417,6 +427,11 @@ Build duration estimation uses sophisticated statistical methods via `DurationEs
    - Calculates Q1 (25th percentile) and Q3 (75th percentile)
    - Removes values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`
    - Falls back to median if too many samples removed (< 3 remaining)
+   - **Level shift**: if the newest 2 or more runs all fall outside the fence on the same side, the
+     build has lastingly changed length, and the estimate uses those runs alone. Otherwise the
+     fence, drawn over a history still mostly at the old length, would drop exactly the runs that
+     show the new one, and the estimate would lag by ~5 runs (ktsu-dev/BuildMonitor#429). A single
+     newest run past the fence is still an outlier. `GetEstimationStats` applies the same rule
 4. **Exponentially Weighted Average**: Recent runs have higher weight
    - Weight decreases by 70% for each older sample (decay factor: 0.3)
    - Most recent run has weight 1.0, next has 0.7, next has 0.49, etc.

@@ -316,23 +316,9 @@ internal sealed partial class GitHub : BuildProvider
 					Log.Info($"GitHub: Discovered repository: {owner.Name}/{repositoryName}");
 				}
 
-				// Always update properties in case they changed
-				bool hasChanges = false;
-				if (repository.IsPrivate != gitHubRepository.Private)
-				{
-					repository.IsPrivate = gitHubRepository.Private;
-					hasChanges = true;
-				}
-				if (repository.IsArchived != gitHubRepository.Archived)
-				{
-					repository.IsArchived = gitHubRepository.Archived;
-					hasChanges = true;
-				}
-				if (repository.IsFork != gitHubRepository.Fork)
-				{
-					repository.IsFork = gitHubRepository.Fork;
-					hasChanges = true;
-				}
+				// Always update properties in case they changed, the name included: the repository is
+				// found by id, so a rename lands on the existing entry
+				bool hasChanges = repository.UpdateProperties(repositoryName, gitHubRepository.Private, gitHubRepository.Archived, gitHubRepository.Fork);
 
 				if (hasChanges)
 				{
@@ -363,8 +349,8 @@ internal sealed partial class GitHub : BuildProvider
 		{
 			await MakeGitHubRequestAsync($"{Name}/{repository.Owner.Name}/{repository.Name}", async () =>
 			{
-				WorkflowsResponse workflows = await GitHubWorkflows.List(repository.Owner.Name, repository.Name).ConfigureAwait(false);
-				foreach (Workflow? workflow in workflows.Workflows)
+				List<Workflow> workflows = await ListAllWorkflowsAsync(GitHubWorkflows, repository.Owner.Name, repository.Name).ConfigureAwait(false);
+				foreach (Workflow? workflow in workflows)
 				{
 					BuildName buildName = workflow.Name.As<BuildName>();
 					BuildId buildId = workflow.Id.ToString(CultureInfo.InvariantCulture).As<BuildId>();
@@ -652,6 +638,59 @@ internal sealed partial class GitHub : BuildProvider
 		|| (exception.StatusCode == System.Net.HttpStatusCode.Forbidden && IsRateLimitResponse(exception));
 
 	/// <summary>
+	/// The page size list calls ask for. GitHub's default is 30, the most it serves is 100.
+	/// </summary>
+	internal const int ListPageSize = 100;
+
+	/// <summary>
+	/// Reads every page of a GitHub list, which serves only one page per request: the jobs and
+	/// workflows calls do not follow <c>Link: rel="next"</c> themselves, so a matrix's 31st job and a
+	/// repository's 31st workflow were never read (ktsu-dev/BuildMonitor#414).
+	/// </summary>
+	/// <param name="readPage">Reads one page, returning the list's total count and that page's items.</param>
+	internal static async Task<List<T>> ReadAllPagesAsync<T>(Func<ApiOptions, Task<(int TotalCount, IReadOnlyList<T> Items)>> readPage)
+	{
+		List<T> items = [];
+		int page = 1;
+		bool morePages = true;
+		while (morePages)
+		{
+			(int totalCount, IReadOnlyList<T> pageItems) = await readPage(new ApiOptions
+			{
+				PageCount = 1,
+				StartPage = page,
+				PageSize = ListPageSize,
+			}).ConfigureAwait(false);
+
+			items.AddRange(pageItems);
+			morePages = pageItems.Count > 0 && items.Count < totalCount;
+			page++;
+		}
+
+		return items;
+	}
+
+	/// <summary>
+	/// Reads every job of a run's latest attempt.
+	/// </summary>
+	internal static Task<List<WorkflowJob>> ListAllJobsAsync(IActionsWorkflowJobsClient jobsClient, string owner, string repo, long runId) =>
+		ReadAllPagesAsync<WorkflowJob>(async options =>
+		{
+			WorkflowJobsResponse response = await jobsClient.List(owner, repo, runId, new WorkflowRunJobsRequest { Filter = WorkflowRunJobsFilter.Latest }, options).ConfigureAwait(false);
+			return (response.TotalCount, response.Jobs);
+		});
+
+	/// <summary>
+	/// Reads every workflow of a repository.
+	/// </summary>
+	internal static Task<List<Workflow>> ListAllWorkflowsAsync(IActionsWorkflowsClient workflowsClient, string owner, string repo) =>
+		ReadAllPagesAsync<Workflow>(async options =>
+		{
+			WorkflowsResponse response = await workflowsClient.List(owner, repo, options).ConfigureAwait(false);
+			return (response.TotalCount, response.Workflows);
+		});
+
+	/// <summary>
 	/// Reads a failed run's jobs, and their logs, for the errors to show against it. The jobs client
 	/// is passed in so the whole fetch can be driven from a test.
 	/// </summary>
@@ -659,10 +698,10 @@ internal sealed partial class GitHub : BuildProvider
 	{
 		try
 		{
-			WorkflowJobsResponse jobs = await jobsClient.List(run.Owner.Name, run.Repository.Name, long.Parse(run.Id, CultureInfo.InvariantCulture)).ConfigureAwait(false);
+			List<WorkflowJob> jobs = await ListAllJobsAsync(jobsClient, run.Owner.Name, run.Repository.Name, long.Parse(run.Id, CultureInfo.InvariantCulture)).ConfigureAwait(false);
 
 			List<string> errors = [];
-			foreach (WorkflowJob? job in jobs.Jobs)
+			foreach (WorkflowJob? job in jobs)
 			{
 				if (IsFailedJob(job.Conclusion))
 				{

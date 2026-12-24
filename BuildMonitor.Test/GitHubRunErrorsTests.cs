@@ -173,7 +173,9 @@ public sealed class GitHubRunErrorsTests
 		public Exception? LogFailure { get; set; }
 		public int ListCalls { get; private set; }
 
-		public Task<WorkflowJobsResponse> List(string owner, string repo, long runId)
+		public Task<WorkflowJobsResponse> List(string owner, string repo, long runId) => throw new NotSupportedException();
+
+		public Task<WorkflowJobsResponse> List(string owner, string repo, long runId, WorkflowRunJobsRequest workflowRunJobsRequest, ApiOptions options)
 		{
 			ListCalls++;
 			return ListFailure is null
@@ -189,7 +191,6 @@ public sealed class GitHubRunErrorsTests
 		public Task Rerun(string owner, string repo, long jobId) => throw new NotSupportedException();
 		public Task<WorkflowJob> Get(string owner, string repo, long jobId) => throw new NotSupportedException();
 		public Task<WorkflowJobsResponse> List(string owner, string repo, long runId, WorkflowRunJobsRequest workflowRunJobsRequest) => throw new NotSupportedException();
-		public Task<WorkflowJobsResponse> List(string owner, string repo, long runId, WorkflowRunJobsRequest workflowRunJobsRequest, ApiOptions options) => throw new NotSupportedException();
 		public Task<WorkflowJobsResponse> List(string owner, string repo, long runId, int attemptNumber) => throw new NotSupportedException();
 		public Task<WorkflowJobsResponse> List(string owner, string repo, long runId, int attemptNumber, ApiOptions options) => throw new NotSupportedException();
 	}

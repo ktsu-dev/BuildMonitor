@@ -697,18 +697,6 @@ internal static class BuildMonitor
 		return repoName;
 	}
 
-	private static bool IsBuildVisible(Build build)
-	{
-		// Builds with no runs yet should always update to discover new runs
-		List<BranchName> branches = [.. build.Runs.Values.Select(r => r.Branch).Distinct()];
-		if (branches.Count == 0)
-		{
-			return true;
-		}
-
-		return branches.Any(branch => ShouldShowBuildBranch(build, branch));
-	}
-
 	internal static bool ShouldShowBuildBranch(Build build, BranchName branch)
 	{
 		bool shouldShow = true;
@@ -1689,39 +1677,54 @@ internal static class BuildMonitor
 		}
 	}
 
-	private static async Task UpdateRunsAsync()
-	{
-		// Get runs that should update, skipping filtered builds, and filter by provider budget priority
-		List<KeyValuePair<RunId, RunSync>> runSyncs = [.. RunSyncCollection
+	/// <summary>
+	/// Picks the runs to poll this tick: those due, within their provider's budget, most urgent first.
+	/// </summary>
+	/// <remarks>
+	/// The column filters only choose what the table shows, so they play no part here. Polling only the
+	/// runs the filters showed froze a hidden run's status, which clearing the filter then revealed
+	/// stale (ktsu-dev/BuildMonitor#318). The provider's <see cref="BuildProvider.MaxAllowedPriority"/>
+	/// is what limits the request volume.
+	/// </remarks>
+	/// <param name="runSyncs">The tracked runs.</param>
+	/// <returns>The runs to poll, in the order to poll them.</returns>
+	internal static List<KeyValuePair<RunId, RunSync>> SelectRunsToPoll(IEnumerable<KeyValuePair<RunId, RunSync>> runSyncs) =>
+		[.. runSyncs
+			.Where(r => r.Value.ShouldUpdate)
+			.Where(r => r.Value.Priority <= r.Value.Run.Owner.BuildProvider.MaxAllowedPriority)
+			.OrderBy(r => r.Value.Priority)];
+
+	/// <summary>
+	/// Picks the builds to poll this tick: those due, within their provider's budget, most urgent first.
+	/// </summary>
+	/// <remarks>
+	/// The column filters only choose what the table shows, so they play no part here. The Status filter
+	/// reads each branch's latest run, which only polling finds, so gating polling on it meant a build
+	/// hidden under a "failure" filter was never polled again and its next failure never appeared
+	/// (ktsu-dev/BuildMonitor#318). The provider's <see cref="BuildProvider.MaxAllowedPriority"/> is what
+	/// limits the request volume.
+	/// </remarks>
+	/// <param name="buildSyncs">The tracked builds.</param>
+	/// <returns>The builds to poll, in the order to poll them.</returns>
+	internal static List<KeyValuePair<BuildId, BuildSync>> SelectBuildsToPoll(IEnumerable<KeyValuePair<BuildId, BuildSync>> buildSyncs) =>
+		[.. buildSyncs
 			.Where(b => b.Value.ShouldUpdate)
-			.Where(b => IsBuildVisible(b.Value.Run.Build))
-			.Where(b => b.Value.Priority <= b.Value.Run.Owner.BuildProvider.MaxAllowedPriority)
+			.Where(b => b.Value.Priority <= b.Value.Build.Owner.BuildProvider.MaxAllowedPriority)
 			.OrderBy(b => b.Value.Priority)];
+
+	internal static async Task UpdateRunsAsync()
+	{
+		List<KeyValuePair<RunId, RunSync>> runSyncs = SelectRunsToPoll(RunSyncCollection);
 
 		// Update all runs concurrently (semaphore limits per-provider concurrency)
 		await Task.WhenAll(runSyncs.Select(kvp => kvp.Value.UpdateAsync())).ConfigureAwait(false);
 	}
 
-	private static async Task UpdateBuildsAsync()
+	internal static async Task UpdateBuildsAsync()
 	{
-		// Get builds that should update, skipping filtered builds, and filter by provider budget priority
-		List<KeyValuePair<BuildId, BuildSync>> readyBuilds = [.. BuildSyncCollection.Where(b => b.Value.ShouldUpdate)];
-		List<KeyValuePair<BuildId, BuildSync>> visibleBuilds = [.. readyBuilds.Where(b => IsBuildVisible(b.Value.Build))];
-		List<KeyValuePair<BuildId, BuildSync>> buildSyncs = [.. visibleBuilds
-			.Where(b => b.Value.Priority <= b.Value.Build.Owner.BuildProvider.MaxAllowedPriority)
-			.OrderBy(b => b.Value.Priority)];
-
-		if (readyBuilds.Count > 0)
+		List<KeyValuePair<BuildId, BuildSync>> buildSyncs = SelectBuildsToPoll(BuildSyncCollection);
+		if (buildSyncs.Count > 0)
 		{
-			int filteredOut = readyBuilds.Count - visibleBuilds.Count;
-			if (filteredOut > 0)
-			{
-				IEnumerable<string> skippedNames = readyBuilds
-					.Where(b => !IsBuildVisible(b.Value.Build))
-					.Select(b => $"{b.Value.Build.Owner.Name}/{b.Value.Build.Repository.Name}/{b.Value.Build.Name}");
-				Log.Debug($"UpdateBuilds: {readyBuilds.Count} ready, {filteredOut} filtered out by IsBuildVisible: {string.Join(", ", skippedNames)}");
-			}
-
 			Log.Debug($"UpdateBuilds: polling {buildSyncs.Count} builds");
 		}
 
