@@ -122,6 +122,8 @@ The application uses a **GetOrAdd pattern** to ensure existing entities are upda
   - it is one of the build's `Build.RetainedNewestRuns` (50) newest runs
   - it is one of the newest `DurationEstimator.MaxSamplesToConsider` (20) successful runs, so the estimator keeps its full sample
   - it is the newest run on a branch that ran within `Build.BranchRetention` (30 days)
+  - it is the newest run on a branch that has any other run kept, so a row never shows an older run as the
+    branch's latest (#418)
 - Every other run is removed, so a merged and deleted branch loses its table row once it falls outside both the
   newest runs and the retention window, and the app data file stays bounded
 

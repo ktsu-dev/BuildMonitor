@@ -123,6 +123,32 @@ public sealed class RunRetentionTests
 	}
 
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public void AnOlderRunKeptByAnotherRuleDoesNotReplaceItsBranchsNewestRun(bool olderIsPending)
+	{
+		// Arrange - a release branch outside the retention window whose newest run failed, while an older
+		// run on it survives through another rule; other branches are busy enough to push both out of the
+		// newest runs (ktsu-dev/BuildMonitor#418)
+		Build build = NewBuild();
+		Run older = AddRun(build, "rel-older", "release/1.0", Now.AddDays(-40), olderIsPending ? RunStatus.Pending : RunStatus.Success);
+		Run newest = AddRun(build, "rel-newest", "release/1.0", Now.AddDays(-35), RunStatus.Failure);
+		for (int i = 0; i < 60; i++)
+		{
+			_ = AddRun(build, $"pr-{i}", $"pr-{i}", Now.AddHours(-i), RunStatus.Failure);
+		}
+
+		// Act
+		_ = build.PruneRuns(Now);
+
+		// Assert - the branch shows its true latest run, not the older one that survived
+		Run? newestRemaining = build.Runs.Values
+			.Where(run => run.Branch == newest.Branch)
+			.MaxBy(run => run.Started);
+		Assert.AreEqual(newest.Id, newestRemaining?.Id, $"release/1.0 should still show {newest.Id}, not {older.Id}");
+	}
+
+	[TestMethod]
 	public void TheEstimatorKeepsItsFullSampleWhenRecentRunsFailed()
 	{
 		// Arrange - every recent run failed, so the successful ones the estimator reads are all older
