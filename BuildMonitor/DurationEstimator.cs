@@ -30,6 +30,13 @@ internal static class DurationEstimator
 	private const double IqrMultiplier = 1.5;
 
 	/// <summary>
+	/// How many of the newest runs must fall outside the IQR fence, all on the same side, to count
+	/// as a lasting change in the build's length rather than outliers. One run past the fence is
+	/// still an outlier (ktsu-dev/BuildMonitor#429).
+	/// </summary>
+	private const int MinRunsForLevelShift = 2;
+
+	/// <summary>
 	/// Calculates the estimated duration for a build on a specific branch.
 	/// Uses branch-specific data when available, falls back to overall build data.
 	/// </summary>
@@ -80,6 +87,13 @@ internal static class DurationEstimator
 		// Extract durations in seconds
 		List<double> durations = [.. runs.Select(r => r.Duration.TotalSeconds)];
 
+		// The newest runs at a new, consistent length would be dropped by the fence below, so the
+		// estimate would stay at the old length until enough new runs moved the fence itself
+		if (FindLevelShift(durations) is List<double> shifted)
+		{
+			return TimeSpan.FromSeconds(CalculateExponentiallyWeightedAverage(shifted));
+		}
+
 		// Remove outliers using IQR method
 		List<double> filteredDurations = RemoveOutliers(durations);
 
@@ -109,16 +123,49 @@ internal static class DurationEstimator
 			return values;
 		}
 
+		(double lowerBound, double upperBound) = CalculateFence(values);
+
+		return [.. values.Where(v => v >= lowerBound && v <= upperBound)];
+	}
+
+	/// <summary>
+	/// Finds a lasting change in a build's length: the newest runs that all fall outside the IQR
+	/// fence on the same side, when there are at least <see cref="MinRunsForLevelShift"/> of them.
+	/// The fence is computed over a history still made mostly of the old length, so it would drop
+	/// exactly the runs that show the new one (ktsu-dev/BuildMonitor#429).
+	/// </summary>
+	/// <param name="values">Durations ordered from most recent to oldest.</param>
+	/// <returns>The newest runs at the new length, most recent first, or null when there is no shift.</returns>
+	private static List<double>? FindLevelShift(List<double> values)
+	{
+		if (values.Count < 4)
+		{
+			return null;
+		}
+
+		(double lowerBound, double upperBound) = CalculateFence(values);
+
+		int above = values.TakeWhile(v => v > upperBound).Count();
+		int below = values.TakeWhile(v => v < lowerBound).Count();
+		int shifted = Math.Max(above, below);
+
+		return shifted >= MinRunsForLevelShift ? [.. values.Take(shifted)] : null;
+	}
+
+	/// <summary>
+	/// Calculates the Tukey fence, <c>[Q1 - k*IQR, Q3 + k*IQR]</c>, of a set of values.
+	/// </summary>
+	/// <param name="values">The values, in any order.</param>
+	/// <returns>The lower and upper bounds of the fence.</returns>
+	private static (double Lower, double Upper) CalculateFence(List<double> values)
+	{
 		List<double> sorted = [.. values.OrderBy(v => v)];
 
 		double q1 = CalculatePercentile(sorted, 25);
 		double q3 = CalculatePercentile(sorted, 75);
 		double iqr = q3 - q1;
 
-		double lowerBound = q1 - (IqrMultiplier * iqr);
-		double upperBound = q3 + (IqrMultiplier * iqr);
-
-		return [.. values.Where(v => v >= lowerBound && v <= upperBound)];
+		return (q1 - (IqrMultiplier * iqr), q3 + (IqrMultiplier * iqr));
 	}
 
 	/// <summary>
@@ -218,6 +265,19 @@ internal static class DurationEstimator
 		}
 
 		List<double> durations = [.. runsUsed.Select(r => r.Duration.TotalSeconds)];
+
+		// The same rule as CalculateEstimate, so the debug figures describe the estimate shown
+		if (FindLevelShift(durations) is List<double> shifted)
+		{
+			return new EstimationStats(
+				shifted.Count,
+				TimeSpan.FromSeconds(shifted.Min()),
+				TimeSpan.FromSeconds(shifted.Max()),
+				TimeSpan.FromSeconds(CalculateMedian(shifted)),
+				TimeSpan.FromSeconds(CalculateExponentiallyWeightedAverage(shifted)),
+				true);
+		}
+
 		List<double> filteredDurations = RemoveOutliers(durations);
 
 		int sampleCount = filteredDurations.Count >= MinSamplesForEstimate ? filteredDurations.Count : durations.Count;
