@@ -38,16 +38,28 @@ internal static class ColumnFilter
 	}
 
 	/// <summary>
-	/// Lets each plain Glob word match anywhere in the cell, so typing <c>mai</c> finds <c>main</c>.
-	/// A word that starts with a prefix character is left alone so the prefix keeps its meaning.
+	/// Lets each Glob word match anywhere in the cell, so typing <c>mai</c> finds <c>main</c>. A word
+	/// that starts with a prefix character keeps the prefix and has the rest wrapped, so
+	/// <c>-dependabot</c> hides <c>dependabot/nuget/x</c> rather than only a branch named exactly
+	/// <c>dependabot</c> (ktsu-dev/BuildMonitor#375). A bare prefix is left alone while it is typed.
 	/// </summary>
 	/// <param name="filter">The Glob filter as typed.</param>
-	/// <returns>The filter with each unprefixed word wrapped in <c>*…*</c>.</returns>
+	/// <returns>The filter with each word, after any prefix, wrapped in <c>*…*</c>.</returns>
 	internal static string MakeGlobMatchAnywhere(string filter)
 	{
 		IEnumerable<string> tokens = filter
 			.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-			.Select(token => GlobPrefixes.Contains(token[0]) ? token : $"*{token}*");
+			.Select(WrapGlobWord);
 		return string.Join(' ', tokens);
+	}
+
+	private static string WrapGlobWord(string token)
+	{
+		if (!GlobPrefixes.Contains(token[0]))
+		{
+			return $"*{token}*";
+		}
+
+		return token.Length == 1 ? token : $"{token[0]}*{token[1..]}*";
 	}
 }
