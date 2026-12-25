@@ -170,7 +170,7 @@ public sealed class AppGallery
 	}
 
 	/// <summary>Everything the gallery pins or replaces for one picture, put back when disposed.</summary>
-	private sealed class GalleryEnvironment : IDisposable
+	internal sealed class GalleryEnvironment : IDisposable
 	{
 		private readonly CultureInfo previousCulture = CultureInfo.CurrentCulture;
 		private readonly CultureInfo previousUICulture = CultureInfo.CurrentUICulture;
