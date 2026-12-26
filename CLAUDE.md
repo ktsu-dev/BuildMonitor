@@ -233,6 +233,7 @@ The application implements sophisticated rate limit management to avoid hitting 
 - `RequestSemaphore` limits concurrent requests per provider (default: 5)
 - Rate limiting uses adaptive delays calculated per request via `GetRateLimitWaitTime()`
 - Active requests are tracked in `ActiveRequests` dictionary for UI feedback
+- A build's request key and its row's context-menu ID use the build's id (`BuildMonitor.BuildRequestKey`, `ContextMenuId`), never its name: two workflows can share a display name
 
 ### User Interface
 
