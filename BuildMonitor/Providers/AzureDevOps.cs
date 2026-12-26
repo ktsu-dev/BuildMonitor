@@ -183,29 +183,36 @@ internal sealed class AzureDevOps : BuildProvider
 		}
 
 		Log.Info($"{Name}: Discovering projects for organization '{AccountId}'");
-		await MakeAzureDevOpsRequestAsync($"{Name}/discover", async () =>
+		await MakeAzureDevOpsRequestAsync($"{Name}/discover",
+			() => AddDiscoveredProjectsAsync(token => session.ProjectClient.GetProjects(continuationToken: token))).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// Adds an owner, and its project's repository entry, for every project in the organization,
+	/// reading every page of the project list.
+	/// </summary>
+	/// <param name="getPage">Fetches the page a continuation token names, or the first page for <see langword="null"/>.</param>
+	/// <returns>A task that completes when every project has been added.</returns>
+	internal async Task AddDiscoveredProjectsAsync(Func<string?, Task<IPagedList<TeamProjectReference>>> getPage)
+	{
+		List<TeamProjectReference> projects = await ListAllProjectsAsync(getPage).ConfigureAwait(false);
+
+		foreach (TeamProjectReference? project in projects)
 		{
-			IEnumerable<TeamProjectReference> projects = await session.ProjectClient.GetProjects().ConfigureAwait(false);
-
-			int projectCount = 0;
-			foreach (TeamProjectReference? project in projects)
+			OwnerName ownerName = project.Name.As<OwnerName>();
+			if (Owners.TryAdd(ownerName, CreateOwner(ownerName)))
 			{
-				projectCount++;
-				OwnerName ownerName = project.Name.As<OwnerName>();
-				if (Owners.TryAdd(ownerName, CreateOwner(ownerName)))
-				{
-					Log.Info($"{Name}: Discovered new project '{project.Name}' (ID: {project.Id})");
-					BuildMonitor.QueueSaveAppData();
-				}
-
-				// Always ensure repository entry exists for this project
-				Owner owner = Owners[ownerName];
-				RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
-				RepositoryName repositoryName = project.Name.As<RepositoryName>();
-				_ = TrackProject(owner, repositoryId, repositoryName);
+				Log.Info($"{Name}: Discovered new project '{project.Name}' (ID: {project.Id})");
+				BuildMonitor.QueueSaveAppData();
 			}
-			Log.Info($"{Name}: DiscoverProjects found {projectCount} project(s)");
-		}).ConfigureAwait(false);
+
+			// Always ensure repository entry exists for this project
+			Owner owner = Owners[ownerName];
+			RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
+			RepositoryName repositoryName = project.Name.As<RepositoryName>();
+			_ = TrackProject(owner, repositoryId, repositoryName);
+		}
+		Log.Info($"{Name}: DiscoverProjects found {projects.Count} project(s)");
 	}
 
 	internal override async Task UpdateRepositoriesAsync(Owner owner)
@@ -224,37 +231,35 @@ internal sealed class AzureDevOps : BuildProvider
 		}
 
 		Log.Debug($"{Name}: UpdateRepositoriesAsync for owner '{owner.Name}'");
-		await MakeAzureDevOpsRequestAsync($"{Name}/{owner.Name}", async () =>
+		// In Azure DevOps, projects are the top-level containers, and the owner name names one
+		await MakeAzureDevOpsRequestAsync($"{Name}/{owner.Name}",
+			() => UpdateOwnerProjectAsync(owner, () => session.ProjectClient.GetProject(owner.Name.ToString()))).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// Looks up the project an owner names and records it as the owner's repository, or reports
+	/// the project as not found. It asks for that one project rather than listing the
+	/// organization's projects to find it: the list is paged, so a project past the first page was
+	/// reported missing (ktsu-dev/BuildMonitor#321).
+	/// </summary>
+	/// <param name="owner">The owner whose project to look up.</param>
+	/// <param name="getProject">Fetches the owner's project by name.</param>
+	/// <returns>A task that completes when the owner's repository is recorded or the error reported.</returns>
+	internal async Task UpdateOwnerProjectAsync(Owner owner, Func<Task<TeamProject>> getProject)
+	{
+		TeamProject? project = await FindProjectAsync(getProject).ConfigureAwait(false);
+
+		if (project == null)
 		{
-			// In Azure DevOps, projects are the top-level containers
-			// The owner name represents a project in Azure DevOps
-			IEnumerable<TeamProjectReference> projects = await session.ProjectClient.GetProjects().ConfigureAwait(false);
+			Log.Warning($"{Name}: Project '{owner.Name}' not found in organization '{AccountId}'");
+			ReportProjectNotFound(owner.Name);
+			return;
+		}
 
-			bool foundProject = false;
-			int projectCount = 0;
-			foreach (TeamProjectReference? project in projects)
-			{
-				projectCount++;
-				// Use case-insensitive comparison for project names
-				if (string.Equals(project.Name, owner.Name, StringComparison.OrdinalIgnoreCase))
-				{
-					foundProject = true;
-					RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
-					RepositoryName repositoryName = project.Name.As<RepositoryName>();
+		RepositoryId repositoryId = project.Id.ToString().As<RepositoryId>();
+		RepositoryName repositoryName = project.Name.As<RepositoryName>();
 
-					_ = TrackProject(owner, repositoryId, repositoryName);
-					break;
-				}
-			}
-
-			Log.Debug($"{Name}: UpdateRepositories listed {projectCount} project(s), match for '{owner.Name}': {foundProject}");
-
-			if (!foundProject)
-			{
-				Log.Warning($"{Name}: Project '{owner.Name}' not found among {projectCount} projects in organization '{AccountId}'");
-				ReportProjectNotFound(owner.Name);
-			}
-		}).ConfigureAwait(false);
+		_ = TrackProject(owner, repositoryId, repositoryName);
 	}
 
 	internal override async Task UpdateBuildsAsync(Repository repository)
@@ -410,6 +415,56 @@ internal sealed class AzureDevOps : BuildProvider
 
 		run.Build.UpdateFromRun(run);
 		BuildMonitor.QueueSaveAppData();
+	}
+
+	/// <summary>
+	/// Reads every page of an organization's project list. The Projects API returns one page (100
+	/// projects by default) and a continuation token for the next, so reading only the first page
+	/// left every later project undiscovered (ktsu-dev/BuildMonitor#321).
+	/// </summary>
+	/// <param name="getPage">Fetches the page a continuation token names, or the first page for <see langword="null"/>.</param>
+	/// <returns>The projects of every page, in order.</returns>
+	internal static async Task<List<TeamProjectReference>> ListAllProjectsAsync(Func<string?, Task<IPagedList<TeamProjectReference>>> getPage)
+	{
+		List<TeamProjectReference> projects = [];
+		HashSet<string> seenTokens = new(StringComparer.Ordinal);
+		string? continuationToken = null;
+		do
+		{
+			IPagedList<TeamProjectReference> page = await getPage(continuationToken).ConfigureAwait(false);
+			projects.AddRange(page);
+			continuationToken = page.ContinuationToken;
+		}
+		// A token seen before would read the same pages again, forever
+		while (!string.IsNullOrEmpty(continuationToken) && seenTokens.Add(continuationToken));
+
+		return projects;
+	}
+
+	/// <summary>
+	/// Looks up one project, treating a project that does not exist as <see langword="null"/>
+	/// rather than as a request failure, so the owner shows the "not found" error.
+	/// </summary>
+	/// <param name="getProject">Fetches the project by name or id.</param>
+	/// <returns>The project, or <see langword="null"/> when the organization has no such project.</returns>
+	internal static async Task<TeamProject?> FindProjectAsync(Func<Task<TeamProject>> getProject)
+	{
+		try
+		{
+			return await getProject().ConfigureAwait(false);
+		}
+		catch (ProjectDoesNotExistWithNameException)
+		{
+			return null;
+		}
+		catch (ProjectDoesNotExistException)
+		{
+			return null;
+		}
+		catch (VssServiceResponseException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+		{
+			return null;
+		}
 	}
 
 	/// <summary>
