@@ -1636,10 +1636,7 @@ internal static class BuildMonitor
 				// Add new builds to sync collection
 				foreach ((BuildId _, Build? build) in x.Repository.Builds)
 				{
-					_ = BuildSyncCollection.TryAdd(build.Id, new()
-					{
-						Build = build,
-					});
+					TrackBuild(build);
 				}
 			}, x => $"{x.Provider.Name}: build discovery for {x.Repository.Owner.Name}/{x.Repository.Name}").ConfigureAwait(false);
 
@@ -1655,7 +1652,22 @@ internal static class BuildMonitor
 		PruneOrphanedAndCompletedSyncs();
 	}
 
-	private static void PruneOrphanedAndCompletedSyncs()
+	/// <summary>
+	/// Gives a discovered build a sync, replacing one that holds a different instance of the same build.
+	/// </summary>
+	/// <remarks>
+	/// A repository archived and then unarchived in one session is discovered again as new objects with
+	/// the same ids. Keeping the existing sync left it polling the detached copy while the build on screen
+	/// never updated (ktsu-dev/BuildMonitor#312).
+	/// </remarks>
+	/// <param name="build">The build discovery found.</param>
+	internal static void TrackBuild(Build build) =>
+		BuildSyncCollection.AddOrUpdate(
+			build.Id,
+			_ => new() { Build = build },
+			(_, existing) => ReferenceEquals(existing.Build, build) ? existing : new() { Build = build });
+
+	internal static void PruneOrphanedAndCompletedSyncs()
 	{
 		// Prune orphaned build syncs (builds that no longer exist in their repository)
 		List<KeyValuePair<BuildId, BuildSync>> orphanedBuildSyncs = [.. BuildSyncCollection.Where(b => b.Value.IsOrphaned)];

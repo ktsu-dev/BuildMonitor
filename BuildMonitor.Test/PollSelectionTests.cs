@@ -60,6 +60,7 @@ public sealed class PollSelectionTests
 	{
 		Owner owner = provider.CreateOwner("ktsu-dev".As<OwnerName>());
 		Repository repository = owner.CreateRepository("BuildMonitor".As<RepositoryName>());
+		Assert.IsTrue(owner.Repositories.TryAdd(repository.Id, repository));
 		Build build = repository.CreateBuild(buildName.As<BuildName>());
 		Assert.IsTrue(repository.Builds.TryAdd(build.Id, build));
 

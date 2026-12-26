@@ -71,7 +71,9 @@ The update cycle creates BuildSync/RunSync entries in global collections (`Build
 - Tracks elapsed time with a `Stopwatch`
 - Calculates whether it should update via `ShouldUpdate` property
 - Determines its priority via `Priority` property
-- Is pruned when orphaned (parent entity deleted) or completed (runs only)
+- Is pruned when orphaned (parent entity deleted, or its repository dropped from its owner, see
+  `Build.IsDetached`) or completed (runs only). Discovery adds syncs through `TrackBuild`, which
+  replaces a sync left holding a detached copy of a rediscovered build (ktsu-dev/BuildMonitor#312)
 
 ### Provider Architecture
 
