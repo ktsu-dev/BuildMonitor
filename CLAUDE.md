@@ -116,6 +116,9 @@ The application uses a **GetOrAdd pattern** to ensure existing entities are upda
 - Run entities are always updated in place (no GetOrAdd needed)
 - `UpdateRunFromWorkflowAsync()` (GitHub) and `UpdateRunFromBuild()` (Azure DevOps) always update properties
 - Updates: Status, Started, LastUpdated, Duration, Branch, Errors
+- An Azure DevOps pull-request build reports `refs/pull/<id>/merge` as its source branch, so `AzureDevOps.GetRunBranch()`
+  files it under the branch the pull request proposes (`pr.sourceBranch`), as GitHub does with `head_branch`. A fork's
+  pull request keeps the merge ref, so it cannot land on an upstream row of the same name
 - Errors are cleared when run status changes from failure to non-failure
 - Triggers `Build.UpdateFromRun()` to keep parent build state in sync
 

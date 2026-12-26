@@ -382,12 +382,7 @@ internal sealed class AzureDevOps : BuildProvider
 		// For LastUpdated, use current time if not finished yet (in-progress builds)
 		run.LastUpdated = build.FinishTime ?? DateTimeOffset.UtcNow;
 
-		string branch = build.SourceBranch ?? string.Empty;
-		if (branch.StartsWith("refs/heads/", StringComparison.Ordinal))
-		{
-			branch = branch["refs/heads/".Length..];
-		}
-		run.Branch = branch.As<BranchName>();
+		run.Branch = GetRunBranch(build).As<BranchName>();
 
 		run.Status = build.Status switch
 		{
@@ -410,6 +405,36 @@ internal sealed class AzureDevOps : BuildProvider
 
 		run.Build.UpdateFromRun(run);
 		BuildMonitor.QueueSaveAppData();
+	}
+
+	/// <summary>
+	/// The branch a build ran for. A pull-request validation build reports the merge ref
+	/// (<c>refs/pull/&lt;id&gt;/merge</c>) as its source branch, so it is filed under the branch the
+	/// pull request proposes instead, read from <c>pr.sourceBranch</c>, the way the GitHub provider files
+	/// a pull-request run under its head branch (ktsu-dev/BuildMonitor#428). A pull request from a fork
+	/// keeps the merge ref, so a fork's <c>main</c> cannot join the upstream <c>main</c> row.
+	/// </summary>
+	internal static string GetRunBranch(Microsoft.TeamFoundation.Build.WebApi.Build build)
+	{
+		string branch = build.SourceBranch ?? string.Empty;
+
+		if (build.Reason == BuildReason.PullRequest
+			&& build.TriggerInfo is { } triggerInfo
+			&& triggerInfo.TryGetValue("pr.sourceBranch", out string? prSourceBranch)
+			&& !string.IsNullOrWhiteSpace(prSourceBranch)
+			&& !(triggerInfo.TryGetValue("pr.isFork", out string? isFork)
+				&& bool.TryParse(isFork, out bool fromFork)
+				&& fromFork))
+		{
+			branch = prSourceBranch;
+		}
+
+		if (branch.StartsWith("refs/heads/", StringComparison.Ordinal))
+		{
+			branch = branch["refs/heads/".Length..];
+		}
+
+		return branch;
 	}
 
 	/// <summary>
