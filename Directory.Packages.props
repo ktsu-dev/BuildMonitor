@@ -8,6 +8,7 @@
     <PackageVersion Include="ktsu.CredentialCache" Version="1.4.6" />
     <PackageVersion Include="ktsu.Extensions" Version="1.10.4" />
     <PackageVersion Include="ktsu.ImGui.App" Version="4.0.0" />
+    <PackageVersion Include="ktsu.ImGuiCredentialPopups" Version="1.4.5" />
     <PackageVersion Include="ktsu.ImGui.App.Testing" Version="4.0.0" />
     <PackageVersion Include="ktsu.ImGui.Popups" Version="4.0.0" />
     <PackageVersion Include="ktsu.ImGui.Probes" Version="4.0.0" />
