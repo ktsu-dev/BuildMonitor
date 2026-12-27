@@ -1,6 +1,6 @@
-## v1.7.15-pre.1 (prerelease)
+## v1.7.15 (patch)
 
 Changes since v1.7.14:
 
-- Bump the ktsu group with 12 updates (dependabot[bot])
+- Mask the Set Token and Set Owner Token prompts [patch] (Claude)
 

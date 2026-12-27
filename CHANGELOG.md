@@ -1,3 +1,9 @@
+## v1.7.15 (patch)
+
+Changes since v1.7.14:
+
+- Mask the Set Token and Set Owner Token prompts [patch] (Claude)
+
 ## v1.7.15-pre.1 (prerelease)
 
 Changes since v1.7.14:
