@@ -1,8 +1,7 @@
-## v1.7.17 (patch)
+## v1.7.18-pre.1 (prerelease)
 
-Changes since v1.7.16:
+Changes since v1.7.17:
 
-- Merge remote-tracking branch 'origin/main' into fix/ado-pr-branch-428 (Claude)
-- Merge remote-tracking branch 'origin/main' into fix/ado-pr-branch-428 (Claude)
-- File an Azure DevOps pull-request build under its source branch [patch] (Claude)
+- Bump Polyfill from 12.1.0 to 12.2.0 (dependabot[bot])
+- Bump the ktsu group with 13 updates (dependabot[bot])
 
