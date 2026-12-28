@@ -38,6 +38,7 @@ public sealed class BuildSyncRefreshTests
 	{
 		Owner owner = provider.CreateOwner("owner".As<OwnerName>());
 		Repository repository = owner.CreateRepository("repo".As<RepositoryName>());
+		Assert.IsTrue(owner.Repositories.TryAdd(repository.Id, repository));
 		Build build = repository.CreateBuild("build".As<BuildName>());
 		Assert.IsTrue(repository.Builds.TryAdd(build.Id, build));
 		return new() { Build = build };

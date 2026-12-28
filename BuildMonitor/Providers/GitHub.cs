@@ -123,7 +123,7 @@ internal sealed partial class GitHub : BuildProvider
 
 					if (Hexa.NET.ImGui.ImGui.MenuItem(menuLabel))
 					{
-						OwnerPendingTokenPopup = owner;
+						RequestOwnerTokenPopup(owner);
 					}
 				}
 
@@ -148,7 +148,18 @@ internal sealed partial class GitHub : BuildProvider
 		}
 	}
 
-	private ImGui.Popups.ImGuiPopups.InputString OwnerTokenPopup { get; } = new();
+	/// <summary>
+	/// The "Set Owner Token" prompt, masked for the same reason as the provider's "Set Token" prompt.
+	/// Its title names the owner, so it never shares a window with that prompt.
+	/// </summary>
+	private ImGuiCredentialPopups.TokenPopup OwnerTokenPopup { get; } = new();
+
+	/// <summary>
+	/// Opens the "Set Owner Token" prompt for <paramref name="owner"/> on the next tick, as its entry
+	/// in the "Set Owner Token" menu does.
+	/// </summary>
+	/// <param name="owner">The owner whose token to ask for.</param>
+	internal void RequestOwnerTokenPopup(Owner owner) => OwnerPendingTokenPopup = owner;
 
 	internal override void Tick()
 	{
@@ -171,9 +182,9 @@ internal sealed partial class GitHub : BuildProvider
 		{
 			Owner owner = OwnerPendingTokenPopup;
 			OwnerPendingTokenPopup = null;
-			OwnerTokenPopup.Open($"{Strings.SetOwnerToken}: {owner.Name}", Strings.Token, string.Empty, (result) =>
+			OwnerTokenPopup.Open($"{Strings.SetOwnerToken}: {owner.Name}", Strings.Token, (credential) =>
 			{
-				_ = SetOwnerToken(owner, result.As<BuildProviderToken>());
+				_ = SetOwnerToken(owner, ToToken(credential));
 				BuildMonitor.QueueSaveAppData();
 			});
 		}

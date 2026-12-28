@@ -9,6 +9,7 @@ using Hexa.NET.ImGui;
 
 using ktsu.CredentialCache;
 using ktsu.ImGui.Popups;
+using ktsu.ImGuiCredentialPopups;
 using ktsu.Semantics.Strings;
 
 /// <summary>
@@ -122,6 +123,14 @@ internal abstract class BuildProvider
 	private bool ShouldShowTokenPopup { get; set; }
 	private bool ShouldShowAddOwnerPopup { get; set; }
 	private ImGuiPopups.InputString PopupInputString { get; } = new();
+
+	/// <summary>
+	/// The "Set Token" prompt. A <see cref="TokenPopup"/> rather than an
+	/// <see cref="ImGuiPopups.InputString"/>, which drew the token in clear text while it was typed
+	/// or pasted and kept only its first 99 bytes: this one masks the field, takes up to 4096 bytes,
+	/// and clears it on confirm and on dismiss.
+	/// </summary>
+	private TokenPopup PopupToken { get; } = new();
 	/// <summary>
 	/// Base delay between requests when not rate limited.
 	/// </summary>
@@ -290,9 +299,9 @@ internal abstract class BuildProvider
 		}
 		else if (ShouldShowTokenPopup)
 		{
-			PopupInputString.Open(Strings.SetToken, Strings.Token, string.Empty, (result) =>
+			PopupToken.Open(Strings.SetToken, Strings.Token, (credential) =>
 			{
-				_ = SetProviderToken(result.As<BuildProviderToken>());
+				_ = SetProviderToken(ToToken(credential));
 				BuildMonitor.QueueSaveAppData();
 			});
 			ShouldShowTokenPopup = false;
@@ -311,7 +320,23 @@ internal abstract class BuildProvider
 		}
 
 		_ = PopupInputString.ShowIfOpen();
+		_ = PopupToken.ShowIfOpen();
 	}
+
+	/// <summary>
+	/// Opens the "Set Token" prompt on the next tick, as the second step of "Set Credentials" does.
+	/// </summary>
+	internal void RequestTokenPopup() => ShouldShowTokenPopup = true;
+
+	/// <summary>
+	/// Reads the token a <see cref="TokenPopup"/> confirmed.
+	/// </summary>
+	/// <param name="credential">The credential the popup produced.</param>
+	/// <returns>The token, or an empty token if the credential carries none.</returns>
+	protected static BuildProviderToken ToToken(Credential credential) =>
+		credential is CredentialWithToken withToken
+			? withToken.Token.ToString().As<BuildProviderToken>()
+			: new();
 
 	internal void OnAuthenticationFailure()
 	{

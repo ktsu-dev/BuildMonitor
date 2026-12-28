@@ -71,7 +71,9 @@ The update cycle creates BuildSync/RunSync entries in global collections (`Build
 - Tracks elapsed time with a `Stopwatch`
 - Calculates whether it should update via `ShouldUpdate` property
 - Determines its priority via `Priority` property
-- Is pruned when orphaned (parent entity deleted) or completed (runs only)
+- Is pruned when orphaned (parent entity deleted, or its repository dropped from its owner, see
+  `Build.IsDetached`) or completed (runs only). Discovery adds syncs through `TrackBuild`, which
+  replaces a sync left holding a detached copy of a rediscovered build (ktsu-dev/BuildMonitor#312)
 
 ### Provider Architecture
 
@@ -189,6 +191,13 @@ The application implements sophisticated rate limit management to avoid hitting 
 
 ### Authentication and Credentials
 
+**How tokens are entered:**
+- "Set Token" and "Set Owner Token" are `ktsu.ImGuiCredentialPopups` `TokenPopup`s, which mask the
+  field, take up to 4096 bytes and clear it on confirm and on dismiss. A plain `InputString` drew
+  the token in clear text while it was typed (#381). The Account ID and owner-name prompts stay
+  `InputString`. `tests/BuildMonitor.UITests/TokenPromptTests.cs` checks that both prompts draw a
+  mask rather than the token
+
 **Where tokens live:**
 - Access tokens are held in the OS secret store (Windows Credential Manager, macOS Keychain,
   libsecret on Linux) through `TokenStorage`, not in the app data file
@@ -227,6 +236,10 @@ The application implements sophisticated rate limit management to avoid hitting 
 - Gets `ProjectHttpClient` and `BuildHttpClient` from connection
 - `UpdateAzureDevOpsClientCredentials()` recreates clients when credentials change
 - Organization URL format: `https://dev.azure.com/{AccountId}`
+- Project discovery reads every page of the project list through `ListAllProjectsAsync`, following
+  `IPagedList.ContinuationToken` until it is empty. The API returns 100 projects per page by default
+- `UpdateRepositoriesAsync` looks up its owner's project by name with `GetProject` (`FindProjectAsync`), rather than
+  listing every project once per owner; a project that does not exist is reported through `ReportProjectNotFound`
 
 ### Threading and Synchronization
 

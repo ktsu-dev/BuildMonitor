@@ -1,6 +1,6 @@
-## v1.7.14-pre.3 (prerelease)
+## v1.7.15 (patch)
 
-Changes since v1.7.14-pre.2:
+Changes since v1.7.14:
 
-- Bump Polyfill from 12.0.0 to 12.1.0 (dependabot[bot])
+- Mask the Set Token and Set Owner Token prompts [patch] (Claude)
 
