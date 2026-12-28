@@ -25,6 +25,17 @@ internal sealed class Build
 	internal bool IsOngoing => !Runs.IsEmpty && LastStatus is RunStatus.Pending or RunStatus.Running;
 
 	/// <summary>
+	/// Gets whether the build has left the tracked hierarchy: its repository no longer holds it, or its
+	/// owner no longer holds its repository.
+	/// </summary>
+	/// <remarks>
+	/// A provider drops an archived or missing repository from its owner and leaves the repository's own
+	/// builds as they were. Checking only the repository's builds missed that, so the build kept being
+	/// polled, unseen, for the rest of the session (ktsu-dev/BuildMonitor#312).
+	/// </remarks>
+	internal bool IsDetached => !Repository.Builds.ContainsKey(Id) || !Repository.Owner.Repositories.ContainsKey(Repository.Id);
+
+	/// <summary>
 	/// Gets a value indicating whether any of the build's runs, on any branch, is still pending or running.
 	/// <see cref="IsOngoing"/> reads only the most recently started run, so an earlier run on another
 	/// branch that is still going was missed once a later one finished (ktsu-dev/BuildMonitor#392).
