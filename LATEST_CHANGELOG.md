@@ -1,11 +1,8 @@
-## v1.7.16 (patch)
+## v1.7.17 (patch)
 
-Changes since v1.7.15:
+Changes since v1.7.16:
 
-- Merge main into claude/ado-project-paging-321 (Claude)
-- Merge main into claude/prune-detached-syncs-312 (Claude)
-- Cover every not-found mapping in FindProjectAsync [patch] (Claude)
-- Drive Azure DevOps discovery and owner lookup from tests [patch] (Claude)
-- Read every page of Azure DevOps projects, and look an owner's project up by name [patch] (Claude)
-- Stop polling the builds of an archived or removed repository [patch] (Claude)
+- Merge remote-tracking branch 'origin/main' into fix/ado-pr-branch-428 (Claude)
+- Merge remote-tracking branch 'origin/main' into fix/ado-pr-branch-428 (Claude)
+- File an Azure DevOps pull-request build under its source branch [patch] (Claude)
 
