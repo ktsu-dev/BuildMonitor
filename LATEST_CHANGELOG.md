@@ -1,6 +1,6 @@
-## v1.7.18 (patch)
+## v1.7.19-pre.1 (prerelease)
 
-Changes since v1.7.17:
+Changes since v1.7.18:
 
-- Key a build's context menu and updating dot on its id, not its name (Claude)
+- Bump the ktsu group with 7 updates (dependabot[bot])
 
